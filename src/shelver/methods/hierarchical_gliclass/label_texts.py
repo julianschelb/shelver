@@ -18,13 +18,16 @@ A port of ``Labels`` and ``static_tree`` of ``hmc/methods/hgli/pilot.py``.
 
 from __future__ import annotations
 
+import copy
 import random
 import zlib
 from collections.abc import Sequence
 
 import numpy as np
 
-from shelver.taxonomy import ROOT, Taxonomy
+from shelver.backbones.embedder import fp16_rounded
+from shelver.errors import NotFittedError
+from shelver.taxonomy import Taxonomy
 
 # =============================================================================
 # LabelTexts
@@ -33,6 +36,9 @@ from shelver.taxonomy import ROOT, Taxonomy
 
 class LabelTexts:
     """The label text of every node, for every document.
+
+    The texts with relevance depend on the documents: ``for_documents`` gives a view with their
+    similarities to the nodes, and leaves this object unchanged.
 
     Args:
         taxonomy: The taxonomy.
@@ -47,7 +53,7 @@ class LabelTexts:
             n: list(taxonomy.children(n)) for n in taxonomy.nodes if taxonomy.children(n)
         }
         self.static = {n: self._static_text(n) for n in taxonomy.nodes}
-        self.desc = {
+        self.descendants = {
             n: kids + ([g for c in kids for g in self.children.get(c, ())] if depth == 2 else [])
             for n, kids in self.children.items()
         }
@@ -63,10 +69,10 @@ class LabelTexts:
         if self.mode == "none" or not self.words or node not in self.children:
             return text
         kids = sorted(self.children[node])
-        desc = kids + (
+        listed = kids + (
             sorted(g for c in kids for g in self.children.get(c, ())) if self.depth == 2 else []
         )
-        return text + self._names(desc)
+        return text + self._names(listed)
 
     def _names(self, nodes: Sequence[str]) -> str:
         names = "; ".join(self.taxonomy.name(c) for c in nodes)
@@ -84,20 +90,19 @@ class LabelTexts:
                 and node (walk 0 by default).
             rng: For random children in training: the generator of a fresh order.
         """
-        if self.mode in ("none", "static") or node not in self.desc:
+        if self.mode in ("none", "static") or node not in self.descendants:
             return self.static[node]
-        desc = self.desc[node]
+        listed = self.descendants[node]
         if self.mode == "relevance":
             row = self.sims[key]
-            desc = sorted(desc, key=lambda c: -row[self.index[c]] if c in self.index else 0.0)
+            listed = sorted(listed, key=lambda c: -row[self.index[c]] if c in self.index else 0.0)
         else:
             if rng is None or walk is not None:
-                # prediction: one order per (document, node, walk), walk 0 by default
+                # At prediction, one order per document, node and walk (walk 0 by default).
                 rng = random.Random(zlib.crc32(f"{key}|{node}|{walk or 0}".encode()))
-            order = rng
-            desc = list(desc)
-            order.shuffle(desc)
-        return self.taxonomy.path_text(node) + self._names(desc)
+            listed = list(listed)
+            rng.shuffle(listed)
+        return self.taxonomy.path_text(node) + self._names(listed)
 
     # ---------- Similarities ----------
 
@@ -105,23 +110,26 @@ class LabelTexts:
         """The embeddings of the node paths, rows in the order of ``nodes``."""
         self.nodes = list(nodes)
         self.index = {n: i for i, n in enumerate(self.nodes)}
-        self.node_vectors = _fp16(vectors)
+        self.node_vectors = fp16_rounded(vectors)
 
-    def add_documents(self, keys: Sequence[str], vectors: np.ndarray) -> None:
-        """Cosine similarity of these documents to every node (both sides L2-normalised).
+    def for_documents(self, keys: Sequence[str], vectors: np.ndarray) -> LabelTexts:
+        """A view of the label texts for these documents, with their cosine similarity to every
+        node (both sides L2-normalised); this object is not changed.
 
         Both sides are rounded to fp16 first, as in the research caches, so that rankings agree.
         """
         if self.node_vectors is None:
-            raise RuntimeError("set_node_vectors must come before add_documents.")
-        sims = _fp16(vectors) @ self.node_vectors.T
-        for key, row in zip(keys, sims):
-            self.sims[key] = row
+            raise NotFittedError("set_node_vectors must come before for_documents.")
+        view = copy.copy(self)
+        view.sims = dict(zip(keys, fp16_rounded(vectors) @ self.node_vectors.T))
+        return view
 
     def top_nodes(self, key: str, m: int, min_level: int = 1) -> list[str]:
         """The ``m`` nodes of at least ``min_level`` most similar to a document."""
         row = self.sims[key]
         out = []
+        # The default (unstable) sort, as hmc/methods/hgli/pilot.py: ties among the fp16-rounded
+        # similarities are common, and a stable sort would pick other nodes among them.
         for i in np.argsort(-row):
             n = self.nodes[i]
             if n in self.taxonomy and self.taxonomy.level(n) >= min_level:
@@ -131,13 +139,4 @@ class LabelTexts:
         return out
 
 
-def path_texts(taxonomy: Taxonomy) -> list[str]:
-    """The path text of every node, in the order of ``taxonomy.nodes``; what the encoder embeds."""
-    return [taxonomy.path_text(n) for n in taxonomy.nodes]
-
-
-def _fp16(x: np.ndarray) -> np.ndarray:
-    return np.asarray(x, dtype=np.float32).astype(np.float16).astype(np.float32)
-
-
-__all__ = ["ROOT", "LabelTexts", "path_texts"]
+__all__ = ["LabelTexts"]

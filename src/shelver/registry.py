@@ -18,80 +18,18 @@ Example:
 from __future__ import annotations
 
 import functools
-import importlib
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import TYPE_CHECKING, Any, overload
 
+from shelver.catalogue import CATALOGUE, MethodInfo
 from shelver.errors import MethodNotAvailableError, did_you_mean
+from shelver.recommended import RECOMMENDED
 
 if TYPE_CHECKING:
     import pandas as pd
 
     from shelver.methods.base import Classifier
     from shelver.taxonomy import Taxonomy
-
-Kind = Literal["trained", "trained or zero-shot", "zero-shot", "few-shot", "combination"]
-Gpu = Literal["no", "recommended", "required"]
-Implementation = Literal["native", "wrapped", "external"]
-Status = Literal["available", "planned"]
-
-# =============================================================================
-# MethodInfo
-# =============================================================================
-
-
-@dataclass(frozen=True)
-class MethodInfo:
-    """What a method is and what it needs.
-
-    Attributes:
-        name: The registry name, such as ``"hierarchical-gliclass"``.
-        cls: The class name, such as ``"HierarchicalGLiClass"``.
-        family: The family of the method, such as ``"zero-shot"`` or ``"level-wise"``.
-        kind: Whether it trains, works zero-shot, uses examples without training (few-shot) or
-            combines other methods.
-        summary: One sentence on what it does.
-        training_data: What it needs to work well.
-        gpu: Whether it needs a GPU.
-        implementation: ``native`` (in Shelver), ``wrapped`` (a package, through an extra) or
-            ``external`` (original code in its own environment).
-        new_nodes: Whether it scores nodes added to the taxonomy after training.
-        paper: The reference.
-        module: The module of the class.
-        extras: The extras it needs.
-        aliases: Other names, such as the research names.
-        status: ``available``, or ``planned`` for a later version.
-    """
-
-    name: str
-    cls: str
-    family: str
-    kind: Kind
-    summary: str
-    training_data: str
-    gpu: Gpu
-    implementation: Implementation
-    new_nodes: bool
-    paper: str
-    module: str
-    extras: tuple[str, ...] = ()
-    aliases: tuple[str, ...] = ()
-    status: Status = "planned"
-
-    def load(self) -> type[Classifier]:
-        """Import and return the class.
-
-        Raises:
-            MethodNotAvailableError: If the method is planned and not part of this version.
-        """
-        if self.status != "available":
-            raise MethodNotAvailableError(
-                f"{self.cls} ({self.name!r}) is planned and not part of this version of Shelver. "
-                "`shelver methods` lists the available methods."
-            )
-        return getattr(importlib.import_module(self.module), self.cls)
-
 
 # =============================================================================
 # Lookup
@@ -100,8 +38,6 @@ class MethodInfo:
 
 @functools.cache
 def _aliases() -> dict[str, MethodInfo]:
-    from shelver.catalogue import CATALOGUE
-
     return {
         key: m
         for m in CATALOGUE
@@ -118,8 +54,6 @@ def method_info(name: str) -> MethodInfo:
     aliases = _aliases()
     if name in aliases:
         return aliases[name]
-    from shelver.catalogue import CATALOGUE
-
     names = [m.name for m in CATALOGUE]
     raise MethodNotAvailableError(
         f"unknown method {name!r}.{did_you_mean(name, names)} `shelver methods` lists them all."
@@ -140,6 +74,17 @@ def create(name: str, taxonomy: Taxonomy, **kwargs: Any) -> Classifier:
     return get_method(name)(taxonomy, **kwargs)
 
 
+def recommended(taxonomy: Taxonomy, **kwargs: Any) -> Classifier:
+    """A new model of the recommended method (``RECOMMENDED``) with its recommended preset.
+
+    Args:
+        taxonomy: The taxonomy.
+        **kwargs: Settings and runtime choices, as for the method's class.
+    """
+    kwargs.setdefault("preset", RECOMMENDED.preset)
+    return get_method(RECOMMENDED.method)(taxonomy, **kwargs)
+
+
 def methods(*, available_only: bool = False, family: str | None = None) -> MethodTable:
     """The methods of the catalogue, as a table that prints itself.
 
@@ -147,8 +92,6 @@ def methods(*, available_only: bool = False, family: str | None = None) -> Metho
         available_only: Leave out planned methods.
         family: Keep one family, such as ``"zero-shot"``.
     """
-    from shelver.catalogue import CATALOGUE
-
     rows = [
         m
         for m in CATALOGUE
@@ -190,15 +133,11 @@ class MethodTable(Sequence[MethodInfo]):
         """One row per method with every field of ``MethodInfo``."""
         import pandas as pd
 
-        from shelver.recommended import RECOMMENDED
-
         return pd.DataFrame(
             [{**m.__dict__, "recommended": m.name == RECOMMENDED.method} for m in self._rows]
         )
 
     def __repr__(self) -> str:
-        from shelver.recommended import RECOMMENDED
-
         header = ("method", "family", "kind", "GPU", "new nodes", "extra", "status")
         rows = [
             (

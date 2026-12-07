@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
@@ -30,12 +30,13 @@ from urllib.parse import quote, unquote
 from shelver.config import Config
 from shelver.corpus import Corpus
 from shelver.documents import LabelledDocument
-from shelver.errors import ShelverError
-from shelver.evaluation.thresholds import best_threshold
+from shelver.errors import ExternalMethodError, NotFittedError
 from shelver.methods.base import Classifier
+from shelver.predictions import top_scores
 from shelver.registry import method_info
-from shelver.taxonomy import ROOT
+from shelver.taxonomy import ROOT, Taxonomy
 from shelver.utils.extras import require
+from shelver.utils.workdir import temporary_workdir
 
 logger = logging.getLogger("shelver")
 
@@ -71,17 +72,25 @@ class Annif(Classifier):
     config_class: ClassVar[type[Config]] = AnnifConfig
     config: AnnifConfig
 
-    def __init__(self, taxonomy: Any, config: AnnifConfig | None = None, **kwargs: Any):
+    def __init__(self, taxonomy: Taxonomy, config: AnnifConfig | None = None, **kwargs: Any):
         super().__init__(taxonomy, config, **kwargs)
         self.workdir: Path | None = None
+        """The Annif projects and their data: a temporary folder after ``fit``, the model folder's
+        ``annif/`` after ``load``."""
         self.variant = "omikuji"
         self.variants = list(VARIANTS)
+        """The projects that trained: Omikuji, and the ensemble if MLLM trained too."""
 
     # ---------- Annif ----------
 
+    def _work(self) -> Path:
+        if self.workdir is None:
+            raise NotFittedError("Annif is not trained yet: call fit(train, dev=...) first.")
+        return self.workdir
+
     def _annif(self, *args: str) -> None:
         require("annif", extra="lexical", method="Annif")
-        assert self.workdir is not None
+        workdir = self._work()
         exe = (
             shutil.which("annif", path=str(Path(sys.executable).parent))
             or shutil.which("annif")
@@ -89,8 +98,8 @@ class Annif(Classifier):
         )
         env = dict(
             os.environ,
-            ANNIF_PROJECTS=str(self.workdir / "projects.cfg"),
-            ANNIF_DATADIR=str(self.workdir / "data"),
+            ANNIF_PROJECTS=str(workdir / "projects.cfg"),
+            ANNIF_DATADIR=str(workdir / "data"),
         )
         for name in (
             "RAYON_NUM_THREADS",
@@ -101,7 +110,9 @@ class Annif(Classifier):
             env.setdefault(name, str(self.config.jobs))
         done = subprocess.run([exe, *args], env=env, capture_output=True, text=True)
         if done.returncode != 0:
-            raise ShelverError(f"annif {args[0]} failed:\n{done.stderr[-2000:]}")
+            raise ExternalMethodError(
+                f"annif {args[0]} failed. Annif's message ends with:\n{done.stderr[-2000:]}"
+            )
 
     def _write_vocab(self, path: Path) -> None:
         from rdflib import Graph, Literal, Namespace, URIRef
@@ -164,8 +175,7 @@ class Annif(Classifier):
                 "sources": "omikuji:1,mllm:1",
             },
         }
-        assert self.workdir is not None
-        with open(self.workdir / "projects.cfg", "w", encoding="utf-8") as f:
+        with open(self._work() / "projects.cfg", "w", encoding="utf-8") as f:
             for pid, params in projects.items():
                 f.write(f"[{pid}]\n" + "".join(f"{k}={v}\n" for k, v in params.items()) + "\n")
 
@@ -180,8 +190,7 @@ class Annif(Classifier):
                 f.write(f"{WS.sub(' ', d.text).strip() or '-'}\t{labels}\n")
 
     def _index(self, variant: str, corpus: Corpus) -> list[dict[str, float]]:
-        assert self.workdir is not None
-        with tempfile.TemporaryDirectory(dir=self.workdir) as tmp:
+        with tempfile.TemporaryDirectory(prefix="shelver-annif-index-") as tmp:
             src, dst = Path(tmp) / "docs.tsv", Path(tmp) / "out.jsonl"
             self._write_corpus(list(corpus), src)
             self._annif(
@@ -203,21 +212,23 @@ class Annif(Classifier):
                 if line.strip()
             ]
         if len(rows) != len(corpus):
-            raise ShelverError(
-                f"annif index returned {len(rows)} results for {len(corpus)} documents."
+            raise ExternalMethodError(
+                f"annif index returned {len(rows)} results for {len(corpus)} documents; a text "
+                "with tabs or line breaks may have split. Check the documents' texts."
             )
-        out = []
-        for row in rows:
-            scores = {
-                _node(r["uri"]): min(1.0, max(0.0, float(r["score"]))) for r in row["results"]
-            }
-            out.append(dict(sorted(scores.items(), key=lambda x: -x[1])))
-        return out
+        return [
+            top_scores(
+                {_node(r["uri"]): min(1.0, max(0.0, float(r["score"]))) for r in row["results"]},
+                None,
+            )
+            for row in rows
+        ]
 
     # ---------- Hooks ----------
 
     def _train(self, train: Corpus, dev: Corpus | None, callbacks: Sequence[Any]) -> None:
-        self.workdir = Path(tempfile.mkdtemp(prefix="shelver-annif-"))
+        require("annif", extra="lexical", method="Annif")
+        self.workdir = temporary_workdir(self, "shelver-annif-")
         (self.workdir / "data").mkdir()
         self._write_vocab(self.workdir / "vocab.ttl")
         self._write_projects()
@@ -235,44 +246,41 @@ class Annif(Classifier):
                 "train", "-j", str(self.config.jobs), "mllm", str(self.workdir / "mllm_train.tsv")
             )
             self.variants = list(VARIANTS)
-        except ShelverError as error:
+        except ExternalMethodError as error:
             # MLLM needs enough positive and negative examples; on small data Omikuji works alone.
             reason = str(error).strip().splitlines()[-1]
             logger.warning("Annif: MLLM could not be trained, Omikuji is used alone (%s)", reason)
             self.variants = ["omikuji"]
 
     def _tune(self, dev: Corpus) -> dict[str, Any]:
-        gold = {d.id: set(d.labels) for d in dev if isinstance(d, LabelledDocument)}
-        parent = self.taxonomy.parent_map()
-        results = {}
-        for variant in self.variants:
-            scores = self._index(variant, dev)
-            preds = {i: list(s.items()) for i, s in zip(dev.ids, scores)}
-            results[variant] = best_threshold(preds, gold, parent)
-        ensemble = results.get("ensemble", (0.5, -1.0))
-        self.variant = "ensemble" if ensemble[1] > results["omikuji"][1] else "omikuji"
-        threshold, hf1 = results[self.variant]
+        results = {v: self._threshold_for(dev, self._index(v, dev)) for v in self.variants}
+        ensemble = results.get("ensemble", {"dev_hf1": -1.0})
+        better = ensemble["dev_hf1"] > results["omikuji"]["dev_hf1"]
+        self.variant = "ensemble" if better else "omikuji"
         return {
             "variant": self.variant,
-            "threshold": threshold,
-            "dev_hf1": hf1,
-            **{f"dev_hf1_{v}": r[1] for v, r in results.items()},
+            **results[self.variant],
+            **{f"dev_hf1_{v}": r["dev_hf1"] for v, r in results.items()},
         }
 
     def _score(self, corpus: Corpus, *, top: int) -> list[dict[str, float]]:
-        if self.workdir is None:
-            return [{} for _ in corpus]
         variant = self.settings.get("variant", self.variant)
-        return [dict(list(s.items())[:top]) for s in self._index(variant, corpus)]
+        return [top_scores(s, top) for s in self._index(variant, corpus)]
+
+    def _state(self) -> dict[str, Any]:
+        return {"variants": list(self.variants), "variant": self.variant}
+
+    def _set_state(self, state: Mapping[str, Any]) -> None:
+        self.variants = list(state.get("variants") or ["omikuji"])
+        self.variant = str(state.get("variant", "omikuji"))
 
     def _save_state(self, folder: Path) -> None:
-        if self.workdir is not None and self.workdir != folder / "annif":
-            shutil.copytree(self.workdir, folder / "annif", dirs_exist_ok=True)
+        if self.workdir is not None:
+            shutil.copytree(self.workdir, folder / "annif")
 
     def _load_state(self, folder: Path) -> None:
         if (folder / "annif").exists():
             self.workdir = folder / "annif"
-            self.variant = self.settings.get("variant", "omikuji")
 
 
 def _uri(node: str) -> str:

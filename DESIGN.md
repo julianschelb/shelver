@@ -134,10 +134,12 @@ The rules for configuration:
 - Every keyword shortcut is a field of the method's config. An unknown keyword raises an error that lists the
   close matches.
 - `config=` takes a complete config, and `preset=` starts from a named preset. Keywords override either.
-- The device, the precision and the inference batch size are runtime choices. They are not part of the config
-  and are not saved with the model. By default the device is the GPU if there is one, the precision is bf16 on a
-  GPU and fp32 on a CPU, and the batch size halves after an out-of-memory error.
-- The seed is in the config. There is no global state.
+- The device, the precision and the inference batch size (`device`, `precision`, `inference_batch_size`) are
+  runtime choices. They are not part of the config, are not saved with the model, and `load` takes them again.
+  By default the device is the GPU if there is one, the precision is that of the paper's runs on a GPU (bf16,
+  fp16 for bge-m3) and fp32 on a CPU, and each method has its own inference batch size. No config field shares
+  a name with a runtime choice.
+- The seed is in the config. Training keeps the caller's random state.
 
 `fit` does the following, in this order:
 
@@ -633,61 +635,67 @@ docs' "Choosing a method" page and the `shelver methods` table all read it.
 
 ## 9. Module Tree
 
+The tree as built (revised after the code review of 8 Dec 2026):
+
 ```
 src/shelver/
-  __init__.py              public API and __version__; the names are listed in the docstring
+  __init__.py              public API; method classes load on first use (module __getattr__)
+  _version.py              __version__, set by the release workflow
   taxonomy/                tree.py (Node, Taxonomy), readers.py (TSV, edges, DataFrames, paths),
-                           validation.py (ids, parents, cycles, levels)
+                           validation.py (ROOT, ids, parents, cycles, levels)
   documents.py             Document, LabelledDocument
   corpus/                  corpus.py (Corpus), readers.py (JSONL, dicts, DataFrames),
                            validation.py (the label check)
-  datasets.py              Dataset, load_dataset
+  datasets.py              Dataset, load_dataset, load_example
   inputs.py                as_corpus: the one conversion layer
-  predictions.py           Candidate, Prediction, Predictions
-  io.py                    JSONL, TSV and gzip readers and writers of FORMAT.md
-  config.py                Config base, presets, keyword overrides, runtime choices
-  callbacks.py             Callback, EarlyStopping, PrintMetrics
-  registry.py              MethodInfo, MethodTable, methods, get_method, create
-  catalogue.py             one MethodInfo per method, with the module of its class
-  recommended.py           RECOMMENDED, recommended
+  predictions.py           Candidate, Prediction, Predictions, TOP_NODES, top_scores, top_columns
+  io.py                    JSONL, TSV, gzip and UTF-8 JSON readers and writers
+  config.py                Config, resolve_config, Runtime (device, precision, inference batch)
+  callbacks.py             Callback, EarlyStopping, PrintMetrics, notify
+  catalogue.py             MethodInfo and one entry per method, with the module of its class
+  registry.py              MethodTable, methods, get_method, create, recommended
+  recommended.py           RECOMMENDED: which method and preset are recommended (data only)
   errors.py                ShelverError and its subclasses
   cli.py                   shelver methods, train, predict, evaluate, external
   utils/
-    device.py              device, precision and batch-size choice
-    extras.py              require("lexical"): MissingExtraError
+    device.py              the device, torch dtypes and autocast
+    extras.py              require: MissingExtraError
     logging.py             the "shelver" logger and progress bars
+    workdir.py             temporary work folders removed with their model
   backbones/
     gliclass.py            the GLiClass scorer (cut texts, passes, batches)
-    embedder.py            the bge-m3 dense encoder
-    bert.py                a BERT encoder with dynamic padding, bf16 and a training loop with early stopping
+    embedder.py            the bge-m3 dense encoder, the Encoder protocol, NodeVectors
   evaluation/
-    __init__.py
-    metrics.py             the port of hmc/evaluate.py
-    thresholds.py          the grid and the exact vectorised sweep
+    metrics.py             the port of hmc/evaluate.py, and the threshold grid
+    thresholds.py          propagation and the exact sweep
     bands.py               training-frequency bands
     bootstrap.py           paired bootstrap
     report.py              Report, Comparison, ComparisonTable
     evaluate.py            evaluate, compare, tune_threshold
   methods/
     base.py                Classifier
-    tuning.py              grid search by replay, shared by the walks
+    persistence.py         the saved model folder
+    members.py             fitting, saving and loading the members of a combination
+    schedules.py           the epoch cap and the patience of the paper's runs
+    encoder.py             EncoderMethod: the trained baselines' encoder, heads and training loop
     baselines/label_prior.py
-    zeroshot/gliclass.py, zeroshot/embedding.py
-    hierarchical_gliclass/ Section 5.1
+    zeroshot/embedding.py  (zero-shot GLiClass lives with the walk, below)
+    hierarchical_gliclass/ walker.py (GLiClassWalker, WalkConfig), model.py, ensemble.py,
+                           zero_shot.py, config.py, label_texts.py, tree.py, items.py,
+                           losses.py, training.py, walk.py, decoding.py, extensions.py, tuning.py
     flat/flat.py, flat/conditional.py
     levelwise/hydra.py
-    llm/backends.py, llm/grammar.py, llm/prompts.py, llm/traversal.py, llm/rag.py, llm/descriptions.py,
-      llm/agent.py, llm/tools.py
+    llm/engine.py (LLMMethod, LLMEngineConfig), llm/backends.py, llm/prompts.py,
+      llm/traversal.py, llm/rag.py (RetrievalIndex), llm/agent.py
     lexical/name_match.py, lexical/annif.py
     combination/hybrid.py, combination/fusion.py
-    external/runner.py, external/setup.py, external/matchxml.py, external/unidec.py, external/hill.py,
-      external/radar.py, external/drivers/, external/patches/
+    external/base.py, external/methods.py, external/environments.py, external/drivers/
 tests/
-  conftest.py              the fixture taxonomy, corpora and a FakeScorer
+  conftest.py, fakes.py    the example data and fakes of the models
   fixtures/tiny/           taxonomy.tsv, train, dev and test JSONL, predictions, expected_metrics.json
-  test_*.py                Section 12
+  test_*.py                Section 12; test_contracts.py holds the package-wide contracts
 docs/                      Section 11
-examples/                  train_500.py, zero_shot.py, evaluate_dev.py, new_nodes.py, and notebooks
+examples/                  train_500.py, zero_shot.py, evaluate_dev.py, new_nodes.py
 ```
 
 Files follow `AGENTS.md`, which copies retexo's conventions:
@@ -907,6 +915,68 @@ Nothing is committed or pushed until Julian asks. Nothing is published to PyPI u
 - **The transformers backend of the LLMs** decodes incrementally, since decoding tokens one by one
   drops the leading spaces of SentencePiece tokenizers, and trims its cache with negative values, the
   only ones that ``transformers`` 5 accepts.
+
+### Code Review (8 Dec 2026)
+
+Three independent reviews (structure, readability, elegance), benchmarks and API walk-throughs found
+about 85 points. Every confirmed point was fixed; the parity checks were run again afterwards
+(Section 15).
+
+- **Bugs.**
+  - Trained methods predicted nothing before ``fit`` and only warned; they now raise
+    ``NotFittedError``.
+  - The ``batch_size`` keyword reached the runtime instead of the config; the inference batch is
+    now ``inference_batch_size``, and a test keeps config fields and runtime keywords apart.
+  - ``precision`` was accepted and ignored; it now reaches every backbone, and ``"auto"`` keeps
+    each component's precision of the paper's runs on a GPU.
+  - ``ZeroShotGLiClass`` crashed with ``direct`` or the decoders, which it inherited without
+    using; it now has its own config (``ZeroShotGLiClassConfig``).
+  - Retuning with ``entry_points`` or ``direct`` crashed, as the cached label texts had no node
+    embeddings; the cache key now includes whether they are needed.
+  - ``tune`` changed the config before it checked the documents; a failed tuning now keeps the
+    config, the settings and the threshold. A failed second ``fit`` of an encoder method keeps
+    the previous weights.
+  - A callback that stopped training kept the later callbacks from running.
+  - Saved models depended on the locale's encoding; every file is UTF-8, ``shelver.json`` is
+    written last, a folder of other files is refused, and the hybrid's ``inf`` became ``None``,
+    since strict JSON readers reject ``Infinity``.
+  - Ties of equal scores came out in hash order, so a fusion differed between processes;
+    ``predict_scores`` now orders ties by node id.
+  - A taxonomy changed its node order on a TSV round trip; ``to_tsv`` writes the taxonomy's own
+    order.
+  - Annif leaked a work folder per fit, forgot whether MLLM trained, and failed with a bare
+    ``ModuleNotFoundError`` without the extra; the agent embedded every document twice; the
+    transformers backend copied its cache twice per prompt.
+  - ``epochs=0`` was read as "unset", and training changed the caller's random state.
+- **Structure.**
+  - ``import shelver`` no longer imports the method families (55 ms instead of 72 ms).
+  - The registry, the catalogue and the recommendation no longer import each other in circles;
+    ``MethodInfo`` lives in the catalogue, ``recommended()`` in the registry, and the method owns
+    its ``"recommended"`` preset.
+  - ``hierarchical_gliclass/model.py`` (541 lines, three classes) became ``walker.py`` (the base
+    both GLiClass methods share), ``model.py``, ``ensemble.py`` and ``zero_shot.py``.
+  - The LLM methods share ``LLMMethod``; the agent takes the training index as a mixin
+    (``RetrievalIndex``) instead of inheriting the RAG walk.
+  - Saving moved to ``methods/persistence.py``, with ``_state`` hooks for small state in
+    ``shelver.json``; the member helpers, the epoch rules and the node embeddings
+    (``NodeVectors``) each have one home.
+  - The hooks of the encoder methods and the LLM helpers are private.
+- **Readability.**
+  - Names say what they hold: ``label_children``, ``label_depth`` and ``label_words`` (were
+    ``children``, ``depth``, ``words``), ``min_train_docs`` (the hybrid's ``tau``),
+    ``Taxonomy.nodes_per_level``, ``setting_grid``.
+  - Research constants are named, and one constant (``TOP_NODES``) and one helper
+    (``top_scores``, ``top_columns``, ``Corpus.gold``, ``Classifier._threshold_for``) replace
+    a dozen copies each.
+  - Protocols type the injected scorer, encoder and engine; mypy runs in strict mode.
+  - Every deliberate error is a subclass of ``ShelverError`` that names what to do.
+- **Speed** on 50,000 documents with 200 scores each: ``Predictions.to_frame`` 27 to 10 seconds,
+  the evaluation with bands 21 to 12 seconds, the threshold tuning 8 to 6 seconds.
+- **Kept as they are, on purpose.**
+  - The unstable sort of the relevance ranking, which ``hmc/methods/hgli/pilot.py`` uses.
+  - The tuning loop of the LLM walk, whose order and score powers differ from the GLiClass walk.
+  - The setting keys of the research decision files (``t``, ``k``, ``rho``, ``alpha``, ``beta``).
+  - A custom ``loss`` or ``scorer`` is not saved with a model; it is passed again after ``load``.
 
 ## 15. Parity
 

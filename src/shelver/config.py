@@ -9,16 +9,18 @@ that lists the close matches.
 
 The device, the precision and the inference batch size are runtime choices (``Runtime``). They
 do not change what a model learns, so they are not part of the config and are not saved with a
-model.
+model. No config field may share a name with a runtime choice, so that every keyword has one
+meaning.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import re
 import typing
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, get_args
 
 from shelver.errors import ConfigError, did_you_mean
 
@@ -32,8 +34,8 @@ class Config:
     """Base class of the method configs."""
 
     seed: int = 1
-    """Seed of every random choice: the order of the training data, the documents held out as
-    development set, and the initialisation."""
+    """Seed of the random choices: the order of the training data, the documents held out as
+    development set, the initialisation and the samples a method draws."""
 
     def __post_init__(self) -> None:
         self.validate()
@@ -88,27 +90,27 @@ def resolve_config(
     config_class: type[Config],
     config: Config | None,
     presets: Mapping[str, Mapping[str, Any]],
-    preset: str,
+    preset: str | None,
     overrides: Mapping[str, Any],
 ) -> Config:
-    """The config a method uses: a full ``config``, or a named preset, with keyword overrides.
+    """The config a method uses: a full ``config`` or a named preset, with keyword overrides.
 
     Raises:
-        ConfigError: For an unknown preset, a config of the wrong class, both ``config`` and a
-            preset other than ``"default"``, or an unknown keyword.
+        ConfigError: For both a config and a preset, a config of the wrong class, an unknown
+            preset or an unknown keyword.
     """
     if config is not None:
-        if preset != "default":
+        if preset is not None:
             raise ConfigError("pass either config= or preset=, not both.")
         if not isinstance(config, config_class):
             raise ConfigError(f"expected a {config_class.__name__}, got a {type(config).__name__}.")
         base = config
+    elif preset is None or preset not in presets:
+        raise ConfigError(
+            f"unknown preset {preset!r}.{did_you_mean(str(preset), presets)} "
+            f"The presets are: {', '.join(presets)}."
+        )
     else:
-        if preset not in presets:
-            raise ConfigError(
-                f"unknown preset {preset!r}.{did_you_mean(preset, presets)} "
-                f"The presets are: {', '.join(presets)}."
-            )
         base = config_class(**presets[preset])
     return base.replace(**overrides) if overrides else base
 
@@ -118,6 +120,10 @@ def resolve_config(
 # =============================================================================
 
 
+Precision = Literal["auto", "bf16", "fp16", "fp32"]
+DEVICE = re.compile(r"auto|cpu|mps|cuda(:\d+)?")
+
+
 @dataclass(frozen=True)
 class Runtime:
     """Choices of where and how a model runs; none of them changes what it learns.
@@ -125,17 +131,33 @@ class Runtime:
     Attributes:
         device: ``"auto"`` (the GPU if there is one), ``"cpu"``, ``"cuda"``, ``"cuda:1"`` or
             ``"mps"``.
-        precision: ``"auto"`` (bf16 on a GPU, fp32 on a CPU), ``"bf16"``, ``"fp16"`` or
-            ``"fp32"``.
-        batch_size: Inference batch size, or ``"auto"`` for the method's default, halved after
-            an out-of-memory error.
+        precision: ``"auto"`` (each component's precision of the paper's runs on a GPU, fp32
+            elsewhere), ``"bf16"``, ``"fp16"`` or ``"fp32"``.
+        inference_batch_size: Documents per batch when scoring, or ``"auto"`` for the method's
+            default.
         progress: Show progress bars.
+
+    Raises:
+        ConfigError: For an unknown device or precision, or a batch size below 1.
     """
 
     device: str = "auto"
-    precision: Literal["auto", "bf16", "fp16", "fp32"] = "auto"
-    batch_size: int | Literal["auto"] = "auto"
+    precision: Precision = "auto"
+    inference_batch_size: int | Literal["auto"] = "auto"
     progress: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.device, str) or not DEVICE.fullmatch(self.device):
+            raise ConfigError(
+                f"unknown device {self.device!r}. Use 'auto', 'cpu', 'cuda', 'cuda:1' or 'mps'."
+            )
+        if self.precision not in get_args(Precision):
+            raise ConfigError(
+                f"unknown precision {self.precision!r}. Use 'auto', 'bf16', 'fp16' or 'fp32'."
+            )
+        size = self.inference_batch_size
+        if size != "auto" and (not isinstance(size, int) or isinstance(size, bool) or size < 1):
+            raise ConfigError(f"inference_batch_size must be 'auto' or at least 1, not {size!r}.")
 
     def resolved_device(self) -> str:
         """The device to use, with ``"auto"`` resolved."""
@@ -143,8 +165,18 @@ class Runtime:
 
         return resolve_device(self.device)
 
-    def resolved_precision(self) -> str:
-        """The precision to use, with ``"auto"`` resolved for the device."""
-        from shelver.utils.device import resolve_precision
+    def precision_for(self, default: str) -> str:
+        """The precision of a component: the runtime's choice, or for ``"auto"`` the component's
+        own precision (``default``, that of the paper's runs) on a GPU and fp32 elsewhere."""
+        if self.precision != "auto":
+            return self.precision
+        return default if self.resolved_device().startswith("cuda") else "fp32"
 
-        return resolve_precision(self.precision, self.resolved_device())
+    def batch_size_for(self, default: int) -> int:
+        """The inference batch size, with ``"auto"`` resolved to the method's ``default``."""
+        size = self.inference_batch_size
+        return default if size == "auto" else int(size)
+
+
+RUNTIME_OPTIONS = ("device", "precision", "inference_batch_size", "progress")
+"""The keywords of every constructor that are runtime choices, not settings."""

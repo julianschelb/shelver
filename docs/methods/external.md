@@ -69,7 +69,9 @@ and the structure encoder. The output of every driver run is appended to `driver
 | `epochs` | the paper's rule | The epoch cap: about 400,000 training examples, between 10 and 20 epochs. |
 | `patience` | the paper's rule | Epochs without a new best dev hF1 before training stops. |
 | `options` | `()` | More options of the driver, as `"name=value"`. |
-| `batch_size` | `32` | Documents per batch at prediction. |
+
+The batch size of prediction is a runtime choice, as for every method:
+`HiLL(taxonomy, inference_batch_size=64)`.
 
 `MatchXML` has one more setting, `tree`. With `"taxonomy"`, the default, it trains along the
 taxonomy; with `"learned"`, along a label tree that it learns by clustering. `UniDEC` runs without

@@ -19,8 +19,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from shelver.corpus import Corpus
-from shelver.documents import LabelledDocument
-from shelver.errors import NotFittedError, ShelverError
+from shelver.errors import ConfigError, NotFittedError, did_you_mean
 from shelver.evaluation import metrics
 from shelver.evaluation.bands import band_scores
 from shelver.evaluation.report import ComparisonTable, Report
@@ -68,8 +67,8 @@ def evaluate(
                 "these predictions have no threshold. Pass threshold=..., or tune one on dev "
                 "predictions with shelver.tune_threshold(dev_predictions, dev)."
             )
-        used = threshold if threshold is not None else source.threshold
-        origin = "given" if threshold is not None else "of the predictions"
+        chosen = threshold if threshold is not None else source.threshold
+        threshold_source = "given" if threshold is not None else "of the predictions"
         test_corpus = as_corpus(test, taxonomy=taxonomy, labelled=True, what="test set")
     elif hasattr(source, "predict") and hasattr(source, "taxonomy"):
         taxonomy = source.taxonomy
@@ -77,33 +76,35 @@ def evaluate(
         counts = getattr(source, "label_counts", None)
         test_corpus = as_corpus(test, taxonomy=taxonomy, labelled=True, what="test set")
         predictions = source.predict(test_corpus)
-        used = threshold if threshold is not None else source.threshold
+        chosen = threshold if threshold is not None else source.threshold
         if threshold is not None:
-            origin = "given"
+            threshold_source = "given"
         elif getattr(source, "threshold_tuned", False):
-            origin = "tuned on dev"
+            threshold_source = "tuned on dev"
         else:
-            origin = "default, not tuned"
+            threshold_source = "default, not tuned"
     else:
         raise TypeError(f"evaluate takes a model or Predictions, not a {type(source).__name__}.")
     if train is not None:
         counts = train.label_counts() if isinstance(train, Corpus) else Counter(train)
-    if used is None:
+    if chosen is None:
         raise NotFittedError(f"{name} has no threshold; pass threshold=... or tune one first.")
-    return _report(predictions, test_corpus, float(used), origin, name, counts if bands else None)
+    return _report(
+        predictions, test_corpus, float(chosen), threshold_source, name, counts if bands else None
+    )
 
 
 def _report(
     predictions: Predictions,
     test: Corpus,
     threshold: float,
-    origin: str,
+    threshold_source: str,
     name: str,
     counts: Mapping[str, int] | None,
 ) -> Report:
     taxonomy = predictions.taxonomy
     parent, level = taxonomy.parent_map(), taxonomy.level_map()
-    gold = {d.id: set(d.labels) for d in test if isinstance(d, LabelledDocument)}
+    gold = {i: set(labels) for i, labels in test.gold().items()}
     preds = {p.id: list(p.scores.items()) for p in predictions}
     m = metrics.evaluate(preds, gold, parent, level, threshold)
     _, closed = metrics.predicted_sets(preds, threshold, parent, gold)
@@ -116,7 +117,7 @@ def _report(
         name=name,
         n_docs=len(gold),
         threshold=threshold,
-        threshold_source=origin,
+        threshold_source=threshold_source,
         hf1=m["hf1"],
         h_precision=m["h_precision"],
         h_recall=m["h_recall"],
@@ -156,9 +157,8 @@ def tune_threshold(predictions: Predictions, dev: Any) -> tuple[float, float]:
     """
     taxonomy = predictions.taxonomy
     dev_corpus = as_corpus(dev, taxonomy=taxonomy, labelled=True, what="development set")
-    gold = {d.id: set(d.labels) for d in dev_corpus if isinstance(d, LabelledDocument)}
-    preds = {p.id: list(p.scores.items()) for p in predictions}
-    return best_threshold(preds, gold, taxonomy.parent_map())
+    preds = {p.id: p.scores.items() for p in predictions}
+    return best_threshold(preds, dev_corpus.gold(), taxonomy.parent_map())
 
 
 # =============================================================================
@@ -168,10 +168,10 @@ def tune_threshold(predictions: Predictions, dev: Any) -> tuple[float, float]:
 
 def compare(
     methods: Sequence[Any] | Mapping[str, Any],
+    test: Any,
+    *,
     train: Any = None,
     dev: Any = None,
-    test: Any = None,
-    *,
     baseline: int | str = 0,
     resamples: int = 1000,
     seed: int = 13,
@@ -179,34 +179,45 @@ def compare(
     """Fit, evaluate and compare several methods in one table.
 
     Methods that are not fitted yet are fitted on ``train`` and ``dev`` (zero-shot methods are
-    tuned on ``dev``); fitted models and ``Predictions`` are used as
-    they are. Every method is compared with the baseline by a paired bootstrap.
+    tuned on ``dev``); fitted models and ``Predictions`` are used as they are. Every method is
+    compared with the baseline by a paired bootstrap.
 
     Args:
         methods: Models or predictions, or a mapping of names to them.
-        train: The training documents.
-        dev: The development documents.
         test: The labelled documents to evaluate on.
+        train: The training documents, for methods that are not fitted yet and for the bands.
+        dev: The development documents.
         baseline: The position or name of the baseline.
         resamples: Bootstrap resamples.
         seed: The seed of the bootstrap.
 
+    Raises:
+        ConfigError: For a baseline that is not one of the methods.
+
     Example:
         ```python
-        table = shelver.compare([LabelPrior(taxonomy), other_model], train, dev, test)
+        table = shelver.compare([LabelPrior(taxonomy), other_model], test, train=train, dev=dev)
         print(table)
         ```
     """
-    if test is None:
-        raise ShelverError("compare needs test documents: compare(methods, train, dev, test).")
     items = list(methods.items()) if isinstance(methods, Mapping) else _named(methods)
     names = tuple(n for n, _ in items)
+    if isinstance(baseline, str):
+        if baseline not in names:
+            raise ConfigError(
+                f"the baseline {baseline!r} is not one of the methods."
+                f"{did_you_mean(baseline, names)} The methods are: {', '.join(names)}."
+            )
+        base = names.index(baseline)
+    elif not 0 <= baseline < len(names):
+        raise ConfigError(f"the baseline {baseline} is not a position among {len(names)} methods.")
+    else:
+        base = baseline
     reports = []
     for _, method in items:
         if not isinstance(method, Predictions) and not getattr(method, "is_fitted", True):
             method.fit(train, dev)
         reports.append(evaluate(method, test, train=train if isinstance(train, Corpus) else None))
-    base = names.index(baseline) if isinstance(baseline, str) else baseline
     comparisons = {
         name: report.compare(reports[base], resamples=resamples, seed=seed)
         for k, (name, report) in enumerate(zip(names, reports))

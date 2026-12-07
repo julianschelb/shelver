@@ -24,12 +24,34 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, overload
 
-from shelver.errors import CorpusError, NotFittedError, did_you_mean
+import numpy as np
+
+from shelver.errors import CorpusError, NotFittedError, UnknownDocumentError, did_you_mean
 from shelver.io import read_jsonl, write_jsonl
-from shelver.taxonomy import ROOT, Taxonomy
+from shelver.taxonomy import Taxonomy
 
 if TYPE_CHECKING:
     import pandas as pd
+
+TOP_NODES = 200
+"""Nodes kept per document by default, as in the research prediction format."""
+
+
+def top_scores(scores: Mapping[str, float], top: int | None = TOP_NODES) -> dict[str, float]:
+    """The ``top`` best nodes of a document (all for ``None``), best first; ties by node id."""
+    return dict(sorted(scores.items(), key=_by_score)[:top])
+
+
+def top_columns(matrix: np.ndarray, nodes: Sequence[str], top: int) -> list[dict[str, float]]:
+    """The ``top`` best columns of every row of a score matrix as node scores, best first.
+
+    Ties keep the order of the columns, as the stable sort of the research code.
+    """
+    k = min(top, matrix.shape[1])
+    return [
+        {nodes[i]: float(row[i]) for i in np.argsort(-row, kind="stable")[:k]} for row in matrix
+    ]
+
 
 # =============================================================================
 # Candidate
@@ -103,8 +125,7 @@ class Prediction:
     @property
     def is_consistent(self) -> bool:
         """Whether the nodes at or above the threshold already contain all their parents."""
-        raw = set(self.raw_labels)
-        return all(self.taxonomy.parent(n) == ROOT or self.taxonomy.parent(n) in raw for n in raw)
+        return self.taxonomy.is_closed(self.raw_labels)
 
     def top(self, k: int | None = 5) -> list[Candidate]:
         """The ``k`` best candidates (all for ``None``), best first.
@@ -179,9 +200,11 @@ class Predictions(Sequence[Prediction]):
     ):
         items = [Prediction(str(i), s, threshold, taxonomy) for i, s in zip(ids, scores)]
         self._items: tuple[Prediction, ...] = tuple(items)
-        self._index = {p.id: k for k, p in enumerate(items)}
-        if len(self._index) != len(items):
-            raise CorpusError("two predictions share a document id.")
+        self._index: dict[str, int] = {}
+        for k, p in enumerate(items):
+            if p.id in self._index:
+                raise CorpusError(f"document {p.id!r} has two predictions. Keep one per document.")
+            self._index[p.id] = k
         self._taxonomy = taxonomy
         self._threshold = threshold
 
@@ -207,7 +230,7 @@ class Predictions(Sequence[Prediction]):
             )
         if isinstance(key, str):
             if key not in self._index:
-                raise KeyError(
+                raise UnknownDocumentError(
                     f"no prediction for document {key!r}.{did_you_mean(key, self._index)}"
                 )
             return self._items[self._index[key]]
@@ -252,44 +275,60 @@ class Predictions(Sequence[Prediction]):
     # ---------- Export ----------
 
     def to_frame(self, *, top: int | None = None, predicted_only: bool = False) -> pd.DataFrame:
-        """A pandas DataFrame with one row per document and scored node.
+        """A pandas DataFrame with one row per document and node.
 
         The columns are ``id, node, name, level, path, score`` and, with a threshold, ``predicted``
-        (in the ancestor-closed labels). Nodes added only by closure appear with their score,
-        which may be 0.
+        (in the ancestor-closed labels). The rows of a document are its ``top`` best nodes (all
+        for ``None``), then its predicted nodes outside them, such as ancestors added by closure,
+        which may score 0.
 
         Args:
-            top: Keep the best ``top`` nodes per document.
+            top: Keep the best ``top`` nodes per document, besides the predicted ones.
             predicted_only: Keep only the predicted nodes.
+
+        Raises:
+            NotFittedError: For ``predicted_only`` without a threshold.
         """
         import pandas as pd
 
+        if predicted_only and self._threshold is None:
+            raise NotFittedError(
+                "predicted_only needs a threshold. Set one with with_threshold(0.5), or tune one "
+                "with shelver.tune_threshold."
+            )
         tax = self._taxonomy
-        rows = []
+        about: dict[str, tuple[str, int, str]] = {}  # node: name, level, path; computed once
+
+        def describe(n: str) -> tuple[str, int, str]:
+            if n not in about:
+                about[n] = (tax.name(n), tax.level(n), tax.path_text(n))
+            return about[n]
+
+        columns: dict[str, list[Any]] = {
+            k: [] for k in ("id", "node", "name", "level", "path", "score", "predicted")
+        }
         for p in self._items:
             labels = set(p.labels) if self._threshold is not None else set()
             nodes = [n for n in p.scores if n in tax][:top]
-            nodes += sorted(labels - set(nodes), key=lambda n: (tax.level(n), n))
+            nodes += sorted(labels - set(nodes), key=lambda n: (describe(n)[1], n))
             for n in nodes:
                 if predicted_only and n not in labels:
                     continue
-                row = {
-                    "id": p.id,
-                    "node": n,
-                    "name": tax.name(n),
-                    "level": tax.level(n),
-                    "path": tax.path_text(n),
-                    "score": p.scores.get(n, 0.0),
-                }
-                if self._threshold is not None:
-                    row["predicted"] = n in labels
-                rows.append(row)
-        columns = ["id", "node", "name", "level", "path", "score"]
-        if self._threshold is not None:
-            columns.append("predicted")
-        return pd.DataFrame(rows, columns=columns)
+                name, level, path = describe(n)
+                columns["id"].append(p.id)
+                columns["node"].append(n)
+                columns["name"].append(name)
+                columns["level"].append(level)
+                columns["path"].append(path)
+                columns["score"].append(p.scores.get(n, 0.0))
+                columns["predicted"].append(n in labels)
+        if self._threshold is None:
+            del columns["predicted"]
+        return pd.DataFrame(columns)
 
-    def to_records(self, *, top: int | None = 200, labels: bool = False) -> list[dict[str, Any]]:
+    def to_records(
+        self, *, top: int | None = TOP_NODES, labels: bool = False
+    ) -> list[dict[str, Any]]:
         """Records of the research format: ``{"id", "scores": [[node, score], ...]}``.
 
         Scores of 0 are left out, and the best ``top`` nodes are kept (all for ``None``), as in
@@ -309,7 +348,9 @@ class Predictions(Sequence[Prediction]):
             out.append(record)
         return out
 
-    def to_jsonl(self, path: str | Path, *, top: int | None = 200, labels: bool = False) -> None:
+    def to_jsonl(
+        self, path: str | Path, *, top: int | None = TOP_NODES, labels: bool = False
+    ) -> None:
         """Write the research prediction format, for example ``predictions.jsonl.gz``."""
         write_jsonl(path, self.to_records(top=top, labels=labels))
 
@@ -321,9 +362,17 @@ class Predictions(Sequence[Prediction]):
 
         A node listed twice for a document keeps its largest score, which gives the same
         thresholded sets as ``hmc/evaluate.py``.
+
+        Raises:
+            CorpusError: For a record without ``id`` or ``scores``; the message names the line.
         """
         ids, scores = [], []
-        for _, record in read_jsonl(path):
+        for number, record in read_jsonl(path):
+            if not isinstance(record, Mapping) or "id" not in record or "scores" not in record:
+                raise CorpusError(
+                    f"{path}, line {number}: expected a record with 'id' and 'scores', such as "
+                    '{"id": "1", "scores": [["A", 0.9], ["A1", 0.7]]}.'
+                )
             best: dict[str, float] = {}
             for node, score in record["scores"]:
                 node, score = str(node), float(score)

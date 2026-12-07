@@ -40,9 +40,10 @@ class TestLabelTexts:
         labels.set_node_vectors(
             taxonomy.nodes, enc.encode([taxonomy.path_text(n) for n in taxonomy.nodes])
         )
-        labels.add_documents(["d"], enc.encode(["number theory and primes"]))
-        assert labels.text("d", "SM") == "Science > Mathematics (Number theory; Geometry)"
-        assert labels.top_nodes("d", 1, min_level=3) == ["SMN"]
+        view = labels.for_documents(["d"], enc.encode(["number theory and primes"]))
+        assert view.text("d", "SM") == "Science > Mathematics (Number theory; Geometry)"
+        assert view.top_nodes("d", 1, min_level=3) == ["SMN"]
+        assert labels.sims == {}  # the view leaves the label texts unchanged
 
     def test_random_is_fixed_per_walk(self, taxonomy):
         labels = label_texts.LabelTexts(taxonomy, "random", depth=2, words=40)
@@ -126,19 +127,21 @@ class TestWalkAndReplay:
         assert (
             min(v for v in expected.values() if v >= 0.5) >= 0.5 and max(expected.values()) <= 1.0
         )
-        both = decoding.two_views(tree, dec, {"SMN": 0.7}, 0.05, 5, beta=1.0)
+        both = decoding.combine_direct(tree, walk.replay(tree, dec, 0.05, 5), {"SMN": 0.7}, 1.0)
         assert both["SMN"] == 0.7 and both["SM"] >= 0.7 and both["S"] >= 0.7
         assert decoding.average([{"a": 1.0}, {"a": 0.0, "b": 1.0}]) == {"a": 0.5, "b": 0.5}
         assert decoding.per_doc_norm([("a", 0.5), ("b", 0.25)]) == [("a", 1.0), ("b", 0.5)]
 
     def test_grid_orders(self):
-        plain = list(tuning.settings((0.1, 0.05), (5, 3), (0.0, 1.0)))
+        plain = list(tuning.setting_grid((0.1, 0.05), (5, 3), (0.0, 1.0)))
         assert [(s["bottom_up"], s["expand_threshold"], s["max_children"]) for s in plain[:3]] == [
             (0.0, 0.05, 3),
             (0.0, 0.05, 5),
             (0.0, 0.1, 3),
         ]
-        inside = list(tuning.settings((0.1,), (3,), (0.0, 1.0), ("rho", (0.5,)), lam_inside=True))
+        inside = list(
+            tuning.setting_grid((0.1,), (3,), (0.0, 1.0), ("rho", (0.5,)), bottom_up_innermost=True)
+        )
         assert [s["bottom_up"] for s in inside] == [0.0, 1.0] and inside[0]["rho"] == 0.5
 
 
@@ -186,9 +189,25 @@ class TestModel:
     def test_recommended_preset_is_the_default(self, data):
         m = HierarchicalGLiClass(data.taxonomy, scorer=FakeScorer(), encoder=FakeEncoder())
         assert (
-            m.preset == "recommended" and m.config.children == "relevance" and m.config.depth == 2
+            m.preset == "recommended"
+            and m.config.label_children == "relevance"
+            and m.config.label_depth == 2
         )
-        assert shelver.recommended(data.taxonomy, scorer=FakeScorer()).config == m.config
+        same = shelver.recommended(data.taxonomy, scorer=FakeScorer())
+        assert same.config == m.config and same.preset == m.preset
+
+    @pytest.mark.parametrize("extra", [{"entry_points": 2}, {"direct": 6}])
+    def test_retuning_with_a_view_that_needs_embeddings(self, data, extra):
+        m = model(data, preset="paper").fit(dev=data.dev)
+        m.tune(data.dev, **extra)
+        assert m.threshold_tuned and m.predict(data.test)
+
+    def test_failed_tuning_keeps_the_config(self, data):
+        m = model(data).fit(dev=data.dev)
+        before = (m.config, m.settings, m.threshold)
+        with pytest.raises(shelver.UnknownNodeError):
+            m.tune([{"id": "x", "text": "t", "labels": ["NOPE"]}], bottom_up=(0.6,))
+        assert (m.config, m.settings, m.threshold) == before
 
     def test_tune_as_the_other_variant(self, data):
         m = model(data).fit(dev=data.dev)
@@ -232,9 +251,11 @@ class TestModel:
     def test_config_checks(self):
         with pytest.raises(ConfigError, match="walks > 1"):
             HGLiClassConfig(walks=3)
-        with pytest.raises(ConfigError, match="children must be"):
-            HGLiClassConfig(children="all")
-        assert HGLiClassConfig(children="relevance").needs_embeddings
+        with pytest.raises(ConfigError, match="label_children must be"):
+            HGLiClassConfig(label_children="all")
+        assert HGLiClassConfig(label_children="relevance").needs_embeddings
+        with pytest.raises(ConfigError, match="epochs must be None or at least 1"):
+            HGLiClassConfig(epochs=0)
         assert not HGLiClassConfig().needs_embeddings
 
 
@@ -248,10 +269,20 @@ class TestEnsembleAndZeroShot:
 
     def test_zero_shot_gliclass(self, data):
         zs = ZeroShotGLiClass(data.taxonomy, scorer=FakeScorer(), progress=False)
-        assert zs.config.children == "none" and not zs.trains
+        assert not hasattr(zs.config, "label_children") and not zs.trains
         zs.fit(data.train, dev=data.dev)
         assert zs.trained_on is None and zs.label_counts is not None
         assert set(zs.settings) >= {"passes_per_doc", "dev_hf1"}
+
+    @pytest.mark.parametrize("setting", [{"expand_thresholds": (0.05,)}, {"max_children": (3,)}])
+    def test_zero_shot_tunes_its_own_grid(self, data, setting):
+        zs = ZeroShotGLiClass(data.taxonomy, scorer=FakeScorer(), progress=False, dev_max=3)
+        zs.tune(data.dev, **setting)
+        assert zs.tuned_on == 3 and zs.predict(data.test)  # dev_max counts what was used
+        with pytest.raises(ConfigError, match="has no setting 'bottom_up'"):
+            zs.tune(data.dev, bottom_up=(0.6,))
+        with pytest.raises(ConfigError, match="has no setting 'direct'"):
+            ZeroShotGLiClass(data.taxonomy, scorer=FakeScorer(), direct=4)
 
     def test_zero_shot_tunes_on_training_documents_without_dev(self, data):
         zs = ZeroShotGLiClass(data.taxonomy, scorer=FakeScorer(), progress=False).fit(data.train)

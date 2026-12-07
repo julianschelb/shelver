@@ -39,13 +39,13 @@ class TestHybrid:
     def test_routes_by_training_documents(self, data, tmp_path):
         trained = LabelPrior(data.taxonomy)
         zero_shot = EmbeddingSimilarity(data.taxonomy, encoder=FakeEncoder())
-        hybrid = Hybrid(data.taxonomy, trained, zero_shot, progress=False).fit(
+        hybrid = Hybrid(data.taxonomy, trained=trained, zero_shot=zero_shot, progress=False).fit(
             data.train, dev=data.dev
         )
         assert (
             trained.is_fitted
             and zero_shot.is_fitted
-            and hybrid.settings["tau"] in hybrid.config.taus
+            and hybrid.settings["min_train_docs"] in hybrid.config.min_train_docs
         )
         assert shelver.evaluate(hybrid, data.test).n_docs == 8
         hybrid.save(tmp_path / "h")
@@ -54,7 +54,7 @@ class TestHybrid:
         assert loaded.predict_scores(data.test) == hybrid.predict_scores(data.test)
 
     def test_needs_two_members(self, data):
-        with pytest.raises(shelver.ShelverError, match="trained method and a zero-shot"):
+        with pytest.raises(shelver.ConfigError, match="trained method and a zero-shot"):
             Hybrid(data.taxonomy).fit(data.train, dev=data.dev)
 
 
@@ -62,7 +62,7 @@ class TestFusion:
     def test_fusion(self, data, tmp_path):
         fusion = Fusion(
             data.taxonomy,
-            [LabelPrior(data.taxonomy), NameMatch(data.taxonomy)],
+            members=[LabelPrior(data.taxonomy), NameMatch(data.taxonomy)],
             min_samples_leaf=2,
             max_iter=20,
         )
@@ -75,9 +75,9 @@ class TestFusion:
         assert loaded.predict_scores(data.test) == fusion.predict_scores(data.test)
 
     def test_features(self, data):
-        fusion = Fusion(data.taxonomy, [NameMatch(data.taxonomy)])
+        fusion = Fusion(data.taxonomy, members=[NameMatch(data.taxonomy)])
         fusion.label_counts = data.train.label_counts()
-        x, docs, nodes = fusion.features(shelver.Corpus.from_texts(["Number theory and poetry."]))
+        x, docs, nodes = fusion._features(shelver.Corpus.from_texts(["Number theory and poetry."]))
         assert (
             x.shape == (len(nodes), 14)
             and set(docs) == {0}

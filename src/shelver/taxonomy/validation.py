@@ -14,6 +14,7 @@ from typing import Any, NamedTuple
 from shelver.errors import TaxonomyError, did_you_mean
 
 ROOT = "ROOT"
+"""Id of the implicit root. Level-1 nodes have it as their parent; no node may use it as its id."""
 
 # =============================================================================
 # Index
@@ -45,8 +46,13 @@ def index_tree(
     parent_of: dict[str, str] = {}
     name_of: dict[str, str] = {}
     children: dict[str, list[str]] = {ROOT: []}
-    for node, parent in parents.items():
-        node, parent = check_id(node, where), str(parent)
+    for raw_id, parent in parents.items():
+        node, parent = check_id(raw_id, where), str(parent)
+        if node in parent_of:
+            raise TaxonomyError(
+                f"{where(node)}: the id {raw_id!r} is {node!r} once spaces are removed, which "
+                "another node has already. Give every node a distinct id."
+            )
         parent_of[node] = parent
         name = names.get(node)
         name_of[node] = (str(name).strip() if name is not None else "") or node
@@ -104,11 +110,17 @@ def check_id(node: Any, where: Callable[[str], str]) -> str:
     Raises:
         TaxonomyError: If the id is empty, ``ROOT``, or contains a tab or a line break.
     """
-    node = str(node).strip()
+    text: str = str(node).strip()
+    node = text
     if not node:
-        raise TaxonomyError(f"{where(node)}: a node id is empty.")
+        raise TaxonomyError(f"{where(node)}: a node id is empty. Give every node a non-empty id.")
     if node == ROOT:
-        raise TaxonomyError(f"{where(node)}: {ROOT!r} is reserved for the implicit root.")
+        raise TaxonomyError(
+            f"{where(node)}: {ROOT!r} is reserved for the implicit root. Use another id."
+        )
     if "\t" in node or "\n" in node:
-        raise TaxonomyError(f"{where(node)}: the node id {node!r} contains a tab or a line break.")
-    return node
+        raise TaxonomyError(
+            f"{where(node)}: the node id {node!r} contains a tab or a line break. Remove them "
+            "from the id."
+        )
+    return text

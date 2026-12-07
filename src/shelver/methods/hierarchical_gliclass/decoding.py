@@ -6,11 +6,12 @@
   would otherwise get no node).
 - ``relative`` (pilot decoder E): a child whose decision reaches ``rho`` times the best decision
   among its scored siblings is raised to that best decision; then the usual walk and product.
-- ``expected_hf1`` (decoder G): per document, the ``k`` most probable nodes (path scores to the
-  power ``alpha``) that maximise ``2 * sum(p chosen) / (k + sum(p all))``. Chosen nodes get scores in
-  [0.5, 1] and the others in [0, 0.25], so that the global threshold keeps the per-document choice.
-- ``two_views`` (variant J): the larger of the path score and ``beta`` times a direct score, made
-  consistent upwards (a parent scores at least as high as its child).
+- ``expected_hf1`` (decoder G): per document, the ``size`` most probable nodes (path scores to the
+  power ``alpha``) that maximise ``2 * sum(p chosen) / (size + sum(p all))``. Chosen nodes get
+  scores in [0.5, 1] and the others in [0, 0.25], so that the global threshold keeps the
+  per-document choice.
+- ``combine_direct`` (variant J): the larger of the path score and ``beta`` times a direct score,
+  made consistent upwards (a parent scores at least as high as its child).
 - ``average``: the mean of several score dicts (variants K1 and K2).
 
 Ports of ``explore/i31_decode.py`` and ``hmc/methods/hgli/pilot.py``.
@@ -21,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from shelver.methods.hierarchical_gliclass.tree import ChunkTree
-from shelver.methods.hierarchical_gliclass.walk import replay
+from shelver.methods.hierarchical_gliclass.walk import replay, select
 from shelver.taxonomy import ROOT
 
 Scores = dict[str, float]
@@ -70,32 +71,22 @@ def expected_hf1(
     scores = replay(tree, dec, t, k, lam)
     ranked = sorted(((n, v**alpha) for n, v in scores.items() if v > 0), key=lambda x: -x[1])
     total = sum(v for _, v in ranked)
-    best_k, best_value, acc = 0, 0.0, 0.0
-    for j, (_, v) in enumerate(ranked, 1):
-        acc += v
-        e = 2 * acc / (j + total) if j + total else 0.0
-        if e > best_value:
-            best_k, best_value = j, e
-    return {n: (0.5 + 0.5 * v if j < best_k else 0.25 * v) for j, (n, v) in enumerate(ranked)}
-
-
-def two_views(
-    tree: ChunkTree,
-    dec: Mapping[str, float],
-    direct: Mapping[str, float],
-    t: float,
-    k: int,
-    beta: float,
-    lam: float = 0.0,
-) -> Scores:
-    """Variant J: the larger of the path score and ``beta`` times the direct score, consistent upwards."""
-    return combine_direct(tree, replay(tree, dec, t, k, lam), direct, beta)
+    best_size, best_value, chosen = 0, 0.0, 0.0
+    for size, (_, v) in enumerate(ranked, start=1):
+        chosen += v
+        expected = 2 * chosen / (size + total)
+        if expected > best_value:
+            best_size, best_value = size, expected
+    return {
+        n: (0.5 + 0.5 * v if rank < best_size else 0.25 * v) for rank, (n, v) in enumerate(ranked)
+    }
 
 
 def combine_direct(
     tree: ChunkTree, scores: Mapping[str, float], direct: Mapping[str, float], beta: float
 ) -> Scores:
-    """The larger of a score and ``beta`` times the direct score, then a parent at least its child."""
+    """Variant J: the larger of a score and ``beta`` times the direct score, then a parent at
+    least its child."""
     scores = dict(scores)
     for v, s in direct.items():
         if beta * s > scores.get(v, 0.0):
@@ -117,9 +108,8 @@ def average(scores: Sequence[Mapping[str, float]]) -> Scores:
 
 
 def count_passes(tree: ChunkTree, dec: Mapping[str, float], t: float, k: int) -> int:
-    """The passes of the walk with (t, k) on recorded decisions (``replay`` of ``gliclass_zs.py``)."""
-    from shelver.methods.hierarchical_gliclass.walk import select
-
+    """The passes of the walk with (t, k) on recorded decisions, as the pass count of
+    ``hmc/methods/gliclass/gliclass_zs.py``."""
     passes, path, stack = 0, {ROOT: 1.0}, [ROOT]
     while stack:
         node = stack.pop()

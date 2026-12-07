@@ -14,6 +14,8 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import IO, Any
 
+from shelver.errors import CorpusError
+
 # =============================================================================
 # Files
 # =============================================================================
@@ -23,7 +25,7 @@ def open_text(path: str | Path, mode: str = "r") -> IO[str]:
     """Open a text file for reading (``"r"``) or writing (``"w"``), with gzip for ``.gz`` paths."""
     path = Path(path)
     if mode not in ("r", "w"):
-        raise ValueError(f"mode must be 'r' or 'w', not {mode!r}")
+        raise ValueError(f"mode must be 'r' or 'w', not {mode!r}.")
     if path.suffix == ".gz":
         if mode == "r":
             return gzip.open(path, "rt", encoding="utf-8")
@@ -55,7 +57,7 @@ def read_jsonl(path: str | Path) -> Iterator[tuple[int, Any]]:
     """Yield (line number, parsed object) for every non-empty line of a JSONL file.
 
     Raises:
-        ValueError: For a line that is not valid JSON; the message names the line.
+        CorpusError: For a line that is not valid JSON; the message names the line.
     """
     path = Path(path)
     with open_text(path) as f:
@@ -65,7 +67,10 @@ def read_jsonl(path: str | Path) -> Iterator[tuple[int, Any]]:
             try:
                 yield number, json.loads(line)
             except json.JSONDecodeError as error:
-                raise ValueError(f"{path}, line {number}: not valid JSON ({error.msg}).") from None
+                raise CorpusError(
+                    f"{path}, line {number}: not valid JSON ({error.msg}). Write one JSON object "
+                    "per line."
+                ) from None
 
 
 def write_jsonl(path: str | Path, records: Iterable[Any]) -> None:
@@ -73,3 +78,23 @@ def write_jsonl(path: str | Path, records: Iterable[Any]) -> None:
     with open_text(Path(path), "w") as f:
         for record in records:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+# =============================================================================
+# JSON
+# =============================================================================
+
+
+def write_json(path: str | Path, obj: Any) -> None:
+    """Write a JSON file in UTF-8, keeping non-ASCII characters as they are.
+
+    Infinite and NaN floats are refused, since strict JSON readers reject them.
+    """
+    Path(path).write_text(
+        json.dumps(obj, ensure_ascii=False, indent=1, allow_nan=False) + "\n", encoding="utf-8"
+    )
+
+
+def read_json(path: str | Path) -> Any:
+    """Read a JSON file written by ``write_json``."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))

@@ -15,8 +15,8 @@ evaluator and works on plain dicts.
 
 from shelver.evaluation.bands import BANDS, BandScores
 from shelver.evaluation.evaluate import compare, evaluate, tune_threshold
+from shelver.evaluation.metrics import THRESHOLDS
 from shelver.evaluation.report import Comparison, ComparisonTable, Report
-from shelver.evaluation.thresholds import THRESHOLDS
 
 __all__ = [
     "BANDS",

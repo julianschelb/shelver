@@ -14,11 +14,11 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from shelver.errors import TaxonomyError
 from shelver.io import open_text
+from shelver.taxonomy.validation import ROOT
 
 if TYPE_CHECKING:
     import pandas as pd
 
-ROOT = "ROOT"
 TSV_HEADER = ("node", "parent", "level", "name")
 
 # =============================================================================

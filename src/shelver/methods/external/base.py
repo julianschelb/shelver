@@ -1,11 +1,11 @@
 # methods/external/base.py
 """Out-of-process methods: original research code in its own environment, behind the common interface.
 
-``fit`` writes the documents in the research format to a temporary folder and runs the method's driver
-in its environment (``shelver external setup``): our research driver trains, keeps the epoch with the
-best dev hF1 and saves the model. ``predict`` runs the driver again to rebuild the model and score new
-documents. Data passes through the files of the research format, so the environments may use any
-Python and library versions.
+``fit`` writes the documents in the research format to a temporary folder and runs the method's
+driver in its environment (``shelver external setup``): our research driver trains, keeps the
+epoch with the best dev hF1 and saves the model. ``predict`` runs the driver again to rebuild the
+model and score new documents. Data passes through the files of the research format, so the
+environments may use any Python and library versions.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ import os
 import shutil
 import subprocess
 import tempfile
-import weakref
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,13 +21,18 @@ from typing import Any, ClassVar
 
 from shelver.config import Config
 from shelver.corpus import Corpus
-from shelver.documents import LabelledDocument
-from shelver.errors import ExternalMethodError
-from shelver.evaluation.thresholds import best_threshold
+from shelver.errors import ConfigError, ExternalMethodError, NotFittedError
 from shelver.methods.base import Classifier
-from shelver.methods.encoder import research_epochs, research_patience
 from shelver.methods.external.environments import driver_command, environment
-from shelver.predictions import Predictions
+from shelver.methods.schedules import research_epochs, research_patience
+from shelver.predictions import TOP_NODES, Predictions
+from shelver.taxonomy import Taxonomy
+from shelver.utils.workdir import temporary_workdir
+
+INFERENCE_BATCH = 32
+"""Documents per batch when scoring; ``inference_batch_size`` changes it."""
+LOG_TAIL = 3000
+"""Characters of the driver's log shown when it fails."""
 
 # =============================================================================
 # Config
@@ -47,22 +51,33 @@ class ExternalConfig(Config):
     """Epochs without a new best dev hF1 before stopping; ``None`` gives the paper's rule."""
     options: tuple[str, ...] = ()
     """More options of the research driver, as ``"name=value"``."""
-    batch_size: int = 32
-    """Documents per batch at prediction."""
+
+    def validate(self) -> None:
+        """Check the epochs, the patience and the form of the options."""
+        super().validate()
+        name = type(self).__name__
+        for field in ("epochs", "patience"):
+            value = getattr(self, field)
+            if value is not None and value < 1:
+                raise ConfigError(f"{name}: {field} must be None or at least 1, not {value}.")
+        for option in self.options:
+            if "=" not in option:
+                raise ConfigError(f"{name}: options are 'name=value', not {option!r}.")
 
 
 class ExternalMethod(Classifier):
     """Base class of the methods that run in an environment of their own."""
 
-    method: ClassVar[str]
     default_options: ClassVar[tuple[str, ...]] = ()
     config_class: ClassVar[type[Config]] = ExternalConfig
     summary_fields: ClassVar[tuple[str, ...]] = ("encoder",)
     config: ExternalConfig
 
-    def __init__(self, taxonomy: Any, config: ExternalConfig | None = None, **kwargs: Any):
+    def __init__(self, taxonomy: Taxonomy, config: ExternalConfig | None = None, **kwargs: Any):
         super().__init__(taxonomy, config, **kwargs)
         self.model_dir: Path | None = None
+        """The trained model and the driver's training log: a temporary folder after ``fit``,
+        the model folder's ``external/`` after ``load``."""
         self._dev: dict[str, dict[str, float]] = {}
 
     # ---------- Driver ----------
@@ -76,21 +91,17 @@ class ExternalMethod(Classifier):
             env["CUDA_VISIBLE_DEVICES"] = device.split(":", 1)[1]
         return env
 
-    def _run(self, *args: str) -> None:
-        env = environment(self.method)
-        assert self.model_dir is not None
-        log = self.model_dir / "driver.log"
+    def _run(self, log: Path, *args: str) -> None:
+        """Run the driver in the method's environment, appending its output to ``log``."""
+        env = environment(self.info.name)
+        command = driver_command(env, *args, "--method", self.info.name, "--code-dir", env.code_dir)
         with open(log, "a", encoding="utf-8") as out:
-            done = subprocess.run(
-                driver_command(env, *args, "--method", self.method, "--code-dir", env.code_dir),
-                stdout=out,
-                stderr=subprocess.STDOUT,
-                env=self._env(),
-            )
+            done = subprocess.run(command, stdout=out, stderr=subprocess.STDOUT, env=self._env())
         if done.returncode != 0:
-            tail = log.read_text(encoding="utf-8", errors="replace")[-3000:]
+            tail = log.read_text(encoding="utf-8", errors="replace")[-LOG_TAIL:]
             raise ExternalMethodError(
-                f"the {self.method} driver failed (exit {done.returncode}); the end of {log}:\n{tail}"
+                f"the {self.info.name} driver failed (exit {done.returncode}); the end of {log}:"
+                f"\n{tail}"
             )
 
     def driver_options(self) -> tuple[str, ...]:
@@ -106,15 +117,13 @@ class ExternalMethod(Classifier):
     def _train(self, train: Corpus, dev: Corpus | None, callbacks: Sequence[Any]) -> None:
         if dev is None:
             raise ExternalMethodError(
-                f"{type(self).__name__} needs development documents to choose its epoch."
+                f"{type(self).__name__} needs development documents to choose its epoch. Pass "
+                "dev=... to fit."
             )
         c = self.config
-        # The trained model stays in a temporary folder until save copies it; the folder is removed
-        # with the object.
-        self.model_dir = Path(tempfile.mkdtemp(prefix=f"shelver-{self.method}-"))
-        weakref.finalize(self, shutil.rmtree, self.model_dir, True)
-        epochs = c.epochs or research_epochs(len(train))
-        patience = c.patience or research_patience(len(train), epochs)
+        model_dir = temporary_workdir(self, f"shelver-{self.info.name}-")
+        epochs = c.epochs if c.epochs is not None else research_epochs(len(train))
+        patience = c.patience if c.patience is not None else research_patience(len(train), epochs)
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp)
             self.taxonomy.to_tsv(data / "taxonomy.tsv")
@@ -122,11 +131,12 @@ class ExternalMethod(Classifier):
             dev.to_jsonl(data / "dev.jsonl")
             options = [x for o in self.driver_options() for x in ("--option", o)]
             self._run(
+                model_dir / "driver.log",
                 "train",
                 "--data",
                 str(data),
                 "--model-dir",
-                str(self.model_dir / "model"),
+                str(model_dir / "model"),
                 "--encoder",
                 c.encoder,
                 "--epochs",
@@ -137,25 +147,26 @@ class ExternalMethod(Classifier):
                 str(c.seed),
                 *options,
             )
-        self._dev = self._read(self.model_dir / "model" / "predictions_dev.jsonl.gz")
+        self.model_dir = model_dir
+        self._dev = self._read(model_dir / "model" / "predictions_dev.jsonl.gz")
 
     def _tune(self, dev: Corpus) -> dict[str, Any]:
-        known = set(self._dev)
-        scores = (
-            [self._dev[i] for i in dev.ids] if known >= set(dev.ids) else self._score(dev, top=200)
-        )
-        preds = {i: list(s.items()) for i, s in zip(dev.ids, scores)}
-        gold = {d.id: set(d.labels) for d in dev if isinstance(d, LabelledDocument)}
-        threshold, hf1 = best_threshold(preds, gold, self.taxonomy.parent_map())
-        return {"threshold": threshold, "dev_hf1": hf1}
+        if set(self._dev) >= set(dev.ids):
+            scores = [self._dev[i] for i in dev.ids]  # the driver scored dev after training
+        else:
+            scores = self._score(dev, top=TOP_NODES)
+        return self._threshold_for(dev, scores)
 
     def _score(self, corpus: Corpus, *, top: int) -> list[dict[str, float]]:
         if self.model_dir is None:
-            return [{} for _ in corpus]
+            raise NotFittedError(
+                f"{type(self).__name__} is not trained yet: call fit(train, dev=...) first."
+            )
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / "docs.jsonl", Path(tmp) / "predictions.jsonl.gz"
             corpus.to_jsonl(src)
             self._run(
+                Path(tmp) / "driver.log",
                 "predict",
                 "--model-dir",
                 str(self.model_dir / "model"),
@@ -164,14 +175,14 @@ class ExternalMethod(Classifier):
                 "--output",
                 str(out),
                 "--batch-size",
-                str(self.config.batch_size),
+                str(self.runtime.batch_size_for(INFERENCE_BATCH)),
             )
             scores = self._read(out)
         return [dict(list(scores.get(i, {}).items())[:top]) for i in corpus.ids]
 
     def _save_state(self, folder: Path) -> None:
-        if self.model_dir is not None and self.model_dir != folder / "external":
-            shutil.copytree(self.model_dir, folder / "external", dirs_exist_ok=True)
+        if self.model_dir is not None:
+            shutil.copytree(self.model_dir, folder / "external")
 
     def _load_state(self, folder: Path) -> None:
         if (folder / "external").exists():

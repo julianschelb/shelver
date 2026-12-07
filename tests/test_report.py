@@ -1,5 +1,7 @@
 """Tests of reports and comparison tables."""
 
+import pytest
+
 import shelver
 from shelver import LabelPrior, Predictions
 
@@ -70,7 +72,11 @@ def test_comparison_table(data):
         threshold=0.5,
     )
     table = shelver.compare(
-        {"prior": prior, "oracle": perfect}, data.train, data.dev, data.test, resamples=100
+        {"prior": prior, "oracle": perfect},
+        data.test,
+        train=data.train,
+        dev=data.dev,
+        resamples=100,
     )
     assert prior.is_fitted
     assert table["oracle"].hf1 == 1.0
@@ -83,5 +89,9 @@ def test_comparison_table(data):
 def test_comparison_table_names_duplicates(data):
     a = LabelPrior(data.taxonomy, progress=False)
     b = LabelPrior(data.taxonomy, progress=False)
-    table = shelver.compare([a, b], data.train, data.dev, data.test, resamples=20)
+    table = shelver.compare([a, b], data.test, train=data.train, dev=data.dev, resamples=20)
     assert table.names == ("LabelPrior", "LabelPrior #2")
+    with pytest.raises(shelver.ConfigError, match="baseline 'Label' is not one of"):
+        shelver.compare([a, b], data.test, baseline="Label")
+    with pytest.raises(shelver.MethodNotAvailableError, match="no method 'Prior'"):
+        table["Prior"]

@@ -6,8 +6,8 @@
 
 ::: shelver.registry.create
 
-::: shelver.registry.MethodInfo
+::: shelver.catalogue.MethodInfo
 
-::: shelver.recommended.recommended
+::: shelver.registry.recommended
 
 ::: shelver.recommended.Recommendation

@@ -25,13 +25,13 @@ def test_conditional_outputs_are_consistent(data):
     logits = torch.randn(4, len(model.nodes))
     for output in ("sigmoid", "softmax"):
         model.output = output
-        scores = model.scores(logits)
+        scores = model._node_scores(logits)
         parent = model._index()["parent"]
         for i, p in enumerate(parent.tolist()):
             if p >= 0:
                 assert bool((scores[:, i] <= scores[:, p] + 1e-6).all())
     model.output = "softmax"
-    top = model.scores(logits)[:, [model.nodes.index(n) for n in data.taxonomy.top_level]]
+    top = model._node_scores(logits)[:, [model.nodes.index(n) for n in data.taxonomy.top_level]]
     assert torch.allclose(top.sum(dim=1), torch.ones(4))
 
 
@@ -44,8 +44,8 @@ def test_conditional_sigmoid_mask(data):
     targets[0, model.nodes.index("S")] = 1
     big = torch.zeros(1, len(model.nodes))
     big[0, model.nodes.index("AMJ")] = 50.0  # a node under a non-gold parent: masked out
-    assert float(model.loss(big, targets)) == pytest.approx(
-        float(model.loss(torch.zeros_like(big), targets))
+    assert float(model._loss(big, targets)) == pytest.approx(
+        float(model._loss(torch.zeros_like(big), targets))
     )
 
 

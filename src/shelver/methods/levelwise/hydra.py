@@ -11,11 +11,13 @@ original code (MIT licence, https://github.com/FKarl/HYDRA); no code of it is in
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
 from shelver.methods.encoder import EncoderConfig, EncoderMethod
 from shelver.registry import method_info
+from shelver.taxonomy import Taxonomy
 
 # =============================================================================
 # Hydra
@@ -27,7 +29,7 @@ class HydraConfig(EncoderConfig):
     """Settings of HYDRA, as in the paper's runs."""
 
     batch_size: int = 32
-    """Documents per batch."""
+    """Documents per training batch."""
     lr: float = 3.5e-5
     """Learning rate of the encoder."""
     head_lr: float = 1e-3
@@ -45,21 +47,21 @@ class Hydra(EncoderMethod):
     config_class = HydraConfig
     config: HydraConfig
 
-    def node_order(self) -> list[str]:
-        return [n.id for n in self.taxonomy.rows()]
+    def __init__(self, taxonomy: Taxonomy, config: HydraConfig | None = None, **kwargs: Any):
+        super().__init__(taxonomy, config, **kwargs)
+        self._sizes: list[int] = []
 
-    def _level_sizes(self) -> list[int]:
-        sizes: dict[int, int] = {}
-        for n in self.nodes:
-            level = self.taxonomy.level(n)
-            sizes[level] = sizes.get(level, 0) + 1
-        return [sizes[k] for k in sorted(sizes)]
+    def _node_order(self) -> list[str]:
+        # Level by level, so that the outputs of a level head are contiguous; a stable sort keeps
+        # the order of the taxonomy within a level.
+        return sorted(self.taxonomy.nodes, key=self.taxonomy.level)
 
-    def build_head(self, hidden: int) -> Any:
+    def _build_head(self, hidden: int) -> Any:
         import torch
 
-        sizes = self._level_sizes()
-        dropout = self.config.dropout
+        levels = Counter(self.taxonomy.level(n) for n in self.nodes)
+        self._sizes = [levels[k] for k in sorted(levels)]
+        sizes, dropout = self._sizes, self.config.dropout
 
         class LevelHeads(torch.nn.Module):
             def __init__(self) -> None:
@@ -80,18 +82,12 @@ class Hydra(EncoderMethod):
 
         return LevelHeads()
 
-    def loss(self, logits: Any, targets: Any) -> Any:
+    def _loss(self, logits: Any, targets: Any) -> Any:
         import torch
 
-        total = logits.new_zeros(())
-        start = 0
-        for size in self._level_sizes():
-            part = slice(start, start + size)
-            total = total + torch.nn.functional.binary_cross_entropy_with_logits(
-                logits[:, part], targets[:, part]
-            )
-            start += size
-        return total
+        bce = torch.nn.functional.binary_cross_entropy_with_logits
+        per_level = zip(logits.split(self._sizes, dim=1), targets.split(self._sizes, dim=1))
+        return sum((bce(z, y) for z, y in per_level), logits.new_zeros(()))
 
-    def scores(self, logits: Any) -> Any:
+    def _node_scores(self, logits: Any) -> Any:
         return logits.sigmoid()

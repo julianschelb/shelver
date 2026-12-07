@@ -14,21 +14,12 @@ the F1 arithmetic is the research code's, so the floats are identical.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 
 import numpy as np
 
-ROOT = "ROOT"
-
-THRESHOLDS: tuple[float, ...] = tuple(
-    sorted(
-        set(
-            [round(0.01 * i, 2) for i in range(1, 100)]
-            + [1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 3e-3, 5e-3, 7e-3]
-        )
-    )
-)
-"""The threshold grid of the research evaluator, in ascending order."""
+from shelver.evaluation.metrics import THRESHOLDS, f1
+from shelver.taxonomy.validation import ROOT
 
 # =============================================================================
 # Propagation
@@ -59,14 +50,12 @@ def propagate(scores: Iterable[tuple[str, float]], parent: Mapping[str, str]) ->
 
 
 def hf1_by_threshold(
-    preds: Mapping[str, Sequence[tuple[str, float]]],
-    gold: Mapping[str, set[str]],
+    preds: Mapping[str, Iterable[tuple[str, float]]],
+    gold: Mapping[str, Collection[str]],
     parent: Mapping[str, str],
     thresholds: Sequence[float] = THRESHOLDS,
 ) -> list[float]:
     """The hF1 of the documents of ``gold`` at every threshold of the grid."""
-    from shelver.evaluation.metrics import f1
-
     values: list[float] = []
     hits: list[bool] = []
     n_gold = 0
@@ -89,8 +78,8 @@ def hf1_by_threshold(
 
 
 def best_threshold(
-    preds: Mapping[str, Sequence[tuple[str, float]]],
-    gold: Mapping[str, set[str]],
+    preds: Mapping[str, Iterable[tuple[str, float]]],
+    gold: Mapping[str, Collection[str]],
     parent: Mapping[str, str],
     thresholds: Sequence[float] = THRESHOLDS,
 ) -> tuple[float, float]:

@@ -45,12 +45,25 @@ class EmptyCorpusError(CorpusError):
     """A corpus without documents where documents are needed."""
 
 
+class UnknownDocumentError(CorpusError, KeyError):
+    """A document id that is not in a corpus or in a set of predictions."""
+
+    def __str__(self) -> str:
+        # KeyError quotes its message; show it as written.
+        return str(self.args[0]) if self.args else ""
+
+
 class ConfigError(ShelverError, ValueError):
     """An unknown or invalid setting of a method's config."""
 
 
 class NotFittedError(ShelverError, RuntimeError):
-    """A method used before the step it needs, such as tuning a threshold."""
+    """A method used before the step it needs: predicting before training, or a threshold that
+    was never tuned."""
+
+
+class ModelFolderError(ShelverError, ValueError):
+    """A folder that holds no saved model, the model of another method, or other files."""
 
 
 class MissingExtraError(ShelverError, ImportError):

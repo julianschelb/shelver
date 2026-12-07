@@ -2,23 +2,16 @@
 """The interface every method shares: fit, tune, predict, evaluate, save and load.
 
 A method subclasses ``Classifier`` and implements a few hooks: ``_score`` (node scores for
-documents), and for trained methods ``_train``; ``_tune``, ``_save_state`` and ``_load_state``
-when they hold more than the defaults. The base class does everything else the same way for every
-method: converting and validating inputs, holding out a development set, tuning the threshold,
-building ``Predictions``, warning about untuned thresholds and about
-nodes a model cannot score, and the saved model folder.
-
-Saved model folder:
-
-- ``shelver.json``: the Shelver version, the method, the config, the threshold, the tuned settings,
-  the training documents per node and the training history;
-- ``taxonomy.tsv``: the taxonomy, including nodes added after training;
-- what the method's ``_save_state`` writes, such as the weights in ``model/``.
+documents), and for trained methods ``_train``; ``_tune`` when it tunes more than the threshold;
+``_state`` and ``_set_state`` for small state kept in ``shelver.json``; ``_save_state`` and
+``_load_state`` for files, such as weights. The base class does everything else the same way for
+every method: converting and validating inputs, holding out a development set, tuning the
+threshold, building ``Predictions``, warning about untuned thresholds and about nodes a model
+cannot score, and the saved model folder (``shelver.methods.persistence``).
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import warnings
 from abc import ABC, abstractmethod
@@ -27,14 +20,15 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Self
 
-from shelver.config import Config, Runtime, check_names, resolve_config
+from shelver.catalogue import MethodInfo
+from shelver.config import Config, Precision, Runtime, check_names, resolve_config
 from shelver.corpus import Corpus
-from shelver.documents import LabelledDocument
-from shelver.errors import ConfigError, CorpusError, ShelverError, ShelverWarning
+from shelver.errors import ConfigError, CorpusError, LabelError, NotFittedError, ShelverWarning
+from shelver.evaluation.evaluate import evaluate
 from shelver.evaluation.thresholds import best_threshold
 from shelver.inputs import as_corpus
-from shelver.predictions import Predictions
-from shelver.registry import MethodInfo
+from shelver.methods import persistence
+from shelver.predictions import TOP_NODES, Predictions, top_scores
 from shelver.taxonomy import Taxonomy
 
 if TYPE_CHECKING:
@@ -42,10 +36,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("shelver")
 
-FORMAT_VERSION = 1
 DEV_FRACTION = 0.1
+"""The share of the training documents held out as development set when none is given."""
 DEV_MAX = 1000
+"""The most training documents held out as development set."""
 MIN_DOCS_FOR_SPLIT = 20
+"""The fewest training documents from which a development set is held out."""
 
 # =============================================================================
 # Classifier
@@ -56,26 +52,30 @@ class Classifier(ABC):
     """Base class of every method.
 
     Args:
-        taxonomy: The taxonomy whose nodes the method assigns.
+        taxonomy: The taxonomy whose nodes the method assigns, or the path of a ``taxonomy.tsv``.
         config: A complete config of the method's config class.
         preset: A named preset of the method; ``None`` uses the method's default preset.
         device: ``"auto"``, ``"cpu"``, ``"cuda"``, ``"cuda:1"`` or ``"mps"``.
         precision: ``"auto"``, ``"bf16"``, ``"fp16"`` or ``"fp32"``.
-        batch_size: The inference batch size, or ``"auto"``.
+        inference_batch_size: Documents per batch when scoring, or ``"auto"``.
         progress: Show progress bars.
         **overrides: Settings of the config, as keyword shortcuts.
 
     Attributes:
         taxonomy: The taxonomy.
         config: The settings.
-        runtime: The device, precision, batch size and progress choice.
+        runtime: The device, precision, inference batch size and progress choice.
         threshold: The decision threshold: tuned on dev, or the method's default before tuning.
         threshold_tuned: Whether the threshold was tuned.
         settings: The tuned inference settings, with the threshold and the dev hF1.
         label_counts: Training documents per node, after ``fit`` with training documents.
         trained_on: The number of training documents, if trained.
         tuned_on: The number of development documents of the last tuning.
-        history: One dict per training epoch.
+        history: One dict per epoch of the last training.
+
+    Raises:
+        ConfigError: For an unknown preset or setting, a config of the wrong class, or both a
+            config and a preset.
     """
 
     info: ClassVar[MethodInfo]
@@ -85,37 +85,34 @@ class Classifier(ABC):
     tunable: ClassVar[frozenset[str]] = frozenset()
     default_threshold: ClassVar[float] = 0.5
     summary_fields: ClassVar[tuple[str, ...]] = ()
+    uses_callbacks: ClassVar[bool] = False
+    """Whether training calls the callbacks of ``fit`` (or passes them to the members)."""
 
     def __init__(
         self,
-        taxonomy: Taxonomy,
+        taxonomy: Taxonomy | str | Path,
         config: Config | None = None,
         *,
         preset: str | None = None,
         device: str = "auto",
-        precision: Any = "auto",
-        batch_size: Any = "auto",
+        precision: Precision = "auto",
+        inference_batch_size: Any = "auto",
         progress: bool = True,
         **overrides: Any,
     ):
+        if isinstance(taxonomy, (str, Path)):
+            taxonomy = Taxonomy.from_tsv(taxonomy)
         if not isinstance(taxonomy, Taxonomy):
             raise TypeError(
-                f"{type(self).__name__} needs a Taxonomy as its first argument, not a "
-                f"{type(taxonomy).__name__}. Read one with Taxonomy.from_tsv('taxonomy.tsv')."
+                f"{type(self).__name__} needs a Taxonomy or the path of a taxonomy.tsv as its "
+                f"first argument, not a {type(taxonomy).__name__}."
             )
         self.taxonomy = taxonomy
-        if config is not None and preset is not None:
-            raise ConfigError("pass either config= or preset=, not both.")
-        name = self.default_preset if preset is None else preset
-        self.config = resolve_config(
-            self.config_class,
-            config,
-            self.presets,
-            "default" if config is not None else name,
-            overrides,
-        )
-        self.preset = None if config is not None else name
-        self.runtime = Runtime(device, precision, batch_size, progress)
+        if config is None:
+            preset = self.default_preset if preset is None else preset
+        self.config = resolve_config(self.config_class, config, self.presets, preset, overrides)
+        self.preset = preset
+        self.runtime = Runtime(device, precision, inference_batch_size, progress)
         self.threshold: float = self.default_threshold
         self.threshold_tuned = False
         self.settings: dict[str, Any] = {}
@@ -126,7 +123,7 @@ class Classifier(ABC):
         self._known_nodes: frozenset[str] | None = None
         self._warned: set[str] = set()
 
-    # ---------- The verbs ----------
+    # ---------- State ----------
 
     @property
     def is_fitted(self) -> bool:
@@ -135,33 +132,40 @@ class Classifier(ABC):
 
     @property
     def trains(self) -> bool:
-        """Whether the method uses training documents: few-shot methods as examples, combinations
-        through their members."""
-        return self.info.kind in ("trained", "trained or zero-shot", "few-shot", "combination")
+        """Whether ``fit`` passes training documents to the method (see ``MethodInfo.trains``)."""
+        return self.info.trains
 
     @property
     def requires_training(self) -> bool:
-        """Whether the method cannot work without training documents."""
-        return self.info.kind == "trained"
+        """Whether the method cannot predict before it is trained."""
+        return self.info.requires_training
+
+    # ---------- The verbs ----------
 
     def fit(self, train: Any = None, dev: Any = None, *, callbacks: Sequence[Any] = ()) -> Self:
         """Train on labelled documents and tune on development documents.
 
         1. The inputs are converted and checked against the taxonomy.
-        2. Without ``dev``, a trained method holds out 10% of the training documents (at most
+        2. Without ``dev``, a method that uses training documents holds out 10% of them (at most
            1,000, drawn with the config's seed); a zero-shot method tunes on the training
            documents, which it does not learn from.
-        3. The training documents per node are stored for the frequency bands of a report.
-        4. A trained method trains.
-        5. ``tune`` chooses the inference settings and the threshold on ``dev``.
+        3. A method that uses training documents trains; the training documents per node are
+           stored for the frequency bands of a report.
+        4. ``tune`` chooses the inference settings and the threshold on ``dev``.
 
         Args:
             train: Labelled training documents, in any accepted form.
             dev: Labelled development documents.
-            callbacks: Objects with ``on_epoch_end(model, epoch, logs)``, such as early stopping.
+            callbacks: Objects with ``on_epoch_end(model, epoch, logs)``, such as early stopping;
+                the methods that train an encoder call them.
 
         Returns:
             The model itself.
+
+        Raises:
+            LabelError: Without training documents for a method that needs them.
+            CorpusError: For inputs that cannot be read, or too few documents to hold out a
+                development set.
         """
         name = type(self).__name__
         train_corpus = (
@@ -170,7 +174,7 @@ class Classifier(ABC):
             else None
         )
         if train_corpus is None and self.requires_training:
-            raise ShelverError(f"{name} learns from labelled documents: pass fit(train, dev=...).")
+            raise LabelError(f"{name} learns from labelled documents: pass fit(train, dev=...).")
         if dev is not None:
             dev_corpus: Corpus | None = as_corpus(
                 dev, taxonomy=self.taxonomy, labelled=True, what="development set"
@@ -179,12 +183,19 @@ class Classifier(ABC):
             train_corpus, dev_corpus = self._hold_out(train_corpus)
         else:
             dev_corpus = train_corpus
-        if train_corpus is not None:
-            self.label_counts = train_corpus.label_counts()
+        if callbacks and not self.uses_callbacks:
+            warnings.warn(
+                f"{name} trains without epochs and does not call the callbacks of fit.",
+                ShelverWarning,
+                stacklevel=2,
+            )
         if train_corpus is not None and self.trains:
+            self.history = []
             self._train(train_corpus, dev_corpus, callbacks)
             self.trained_on = len(train_corpus)
             self._known_nodes = frozenset(self.taxonomy.nodes)
+        if train_corpus is not None:
+            self.label_counts = train_corpus.label_counts()
         if dev_corpus is not None:
             self.tune(dev_corpus)
         return self
@@ -192,13 +203,21 @@ class Classifier(ABC):
     def tune(self, dev: Any, **overrides: Any) -> Self:
         """Choose the inference settings and the decision threshold on development documents.
 
+        A method with a ``dev_max`` setting tunes on the first ``dev_max`` documents. If tuning
+        fails, the model keeps its config, settings and threshold.
+
         Args:
             dev: Labelled development documents.
             **overrides: Inference settings to change first, such as ``bottom_up=(0.6, 0.8, 1.0)``.
 
         Returns:
             The model itself.
+
+        Raises:
+            ConfigError: For a setting that is unknown or cannot change after training.
+            NotFittedError: For a method that needs training and is not trained.
         """
+        config = self.config
         if overrides:
             check_names(self.config_class, overrides)
             fixed = sorted(set(overrides) - self.tunable)
@@ -208,9 +227,18 @@ class Classifier(ABC):
                     f"{', '.join(fixed)} cannot change after training. Settings that tune can "
                     f"change: {allowed}."
                 )
-            self.config = self.config.replace(**overrides)
+            config = config.replace(**overrides)
+        self._check_trained()
         dev_corpus = as_corpus(dev, taxonomy=self.taxonomy, labelled=True, what="development set")
-        settings = dict(self._tune(dev_corpus))
+        limit = getattr(config, "dev_max", None)
+        if limit is not None:
+            dev_corpus = dev_corpus[:limit]
+        previous, self.config = self.config, config
+        try:
+            settings = dict(self._tune(dev_corpus))
+        except BaseException:
+            self.config = previous
+            raise
         self.settings = settings
         self.threshold = float(settings["threshold"])
         self.threshold_tuned = True
@@ -224,7 +252,9 @@ class Classifier(ABC):
         )
         return self
 
-    def predict(self, docs: Any, *, threshold: float | None = None, top: int = 200) -> Predictions:
+    def predict(
+        self, docs: Any, *, threshold: float | None = None, top: int = TOP_NODES
+    ) -> Predictions:
         """Score documents and attach the threshold.
 
         Args:
@@ -234,31 +264,33 @@ class Classifier(ABC):
 
         Returns:
             One prediction per document.
+
+        Raises:
+            NotFittedError: For a method that needs training and is not trained.
         """
-        corpus = as_corpus(docs, what="input")
-        self._warn_before_predict()
-        scores = self._score(corpus, top=top)
+        corpus = self._prepare_input(docs)
         return Predictions(
             corpus.ids,
-            scores,
+            self._score(corpus, top=top),
             taxonomy=self.taxonomy,
             threshold=self.threshold if threshold is None else threshold,
         )
 
-    def predict_scores(self, docs: Any, *, top: int = 200) -> list[dict[str, float]]:
-        """The raw node scores of documents: one dict of node to score per document.
+    def predict_scores(self, docs: Any, *, top: int = TOP_NODES) -> list[dict[str, float]]:
+        """The raw node scores of documents: one dict of node to score per document, best first.
 
         This is the low-level interface for research code, such as fusing the scores of several
-        methods; ``predict`` gives the rich result objects.
+        methods; ``predict`` gives the rich result objects. Ties keep the order of the node ids,
+        so the order is the same in every process.
+
+        Raises:
+            NotFittedError: For a method that needs training and is not trained.
         """
-        corpus = as_corpus(docs, what="input")
-        self._warn_before_predict()
-        return [dict(s) for s in self._score(corpus, top=top)]
+        corpus = self._prepare_input(docs)
+        return [top_scores(s, top) for s in self._score(corpus, top=top)]
 
     def evaluate(self, test: Any, **kwargs: Any) -> Report:
         """Evaluate on labelled documents; the same as ``shelver.evaluate(model, test)``."""
-        from shelver.evaluation.evaluate import evaluate
-
         return evaluate(self, test, **kwargs)
 
     # ---------- Hooks ----------
@@ -277,92 +309,89 @@ class Classifier(ABC):
         Returns:
             The settings, with at least ``threshold`` and ``dev_hf1``.
         """
-        scores = self._score(dev, top=200)
-        preds = {i: list(s.items()) for i, s in zip(dev.ids, scores)}
-        gold = {d.id: set(d.labels) for d in dev if isinstance(d, LabelledDocument)}
-        threshold, dev_hf1 = best_threshold(preds, gold, self.taxonomy.parent_map())
-        return {"threshold": threshold, "dev_hf1": dev_hf1}
+        return self._threshold_for(dev, self._score(dev, top=TOP_NODES))
+
+    def _state(self) -> dict[str, Any]:
+        """Small state to keep in ``shelver.json``, as plain JSON values."""
+        return {}
+
+    def _set_state(self, state: Mapping[str, Any]) -> None:  # noqa: B027 (optional hook)
+        """Restore what ``_state`` returned."""
 
     def _save_state(self, folder: Path) -> None:  # noqa: B027 (optional hook)
-        """Write what the method needs beyond ``shelver.json`` and ``taxonomy.tsv``."""
+        """Write the files the method needs beyond ``shelver.json`` and ``taxonomy.tsv``."""
 
     def _load_state(self, folder: Path) -> None:  # noqa: B027 (optional hook)
         """Read what ``_save_state`` wrote."""
 
+    # ---------- Helpers for methods ----------
+
+    def _threshold_for(
+        self, dev: Corpus, scores: Sequence[Mapping[str, float]]
+    ) -> dict[str, float]:
+        """The threshold of the research grid with the best hF1 on ``dev``, and that hF1."""
+        preds = {i: s.items() for i, s in zip(dev.ids, scores)}
+        threshold, dev_hf1 = best_threshold(preds, dev.gold(), self.taxonomy.parent_map())
+        return {"threshold": threshold, "dev_hf1": dev_hf1}
+
     # ---------- Persistence ----------
 
     def save(self, path: str | Path) -> Path:
-        """Save the model to a folder (created if needed).
+        """Save the model to a folder.
+
+        The folder is created, or replaced if it holds a saved model; ``shelver.json`` is written
+        last, so a folder with it is complete.
 
         Returns:
             The folder.
-        """
-        from shelver import __version__
 
-        folder = Path(path)
-        folder.mkdir(parents=True, exist_ok=True)
-        state = {
-            "format": FORMAT_VERSION,
-            "shelver_version": __version__,
-            "method": self.info.name,
-            "preset": self.preset,
-            "config": self.config.to_dict(),
-            "threshold": self.threshold,
-            "threshold_tuned": self.threshold_tuned,
-            "settings": self.settings,
-            "label_counts": dict(self.label_counts) if self.label_counts is not None else None,
-            "trained_on": self.trained_on,
-            "tuned_on": self.tuned_on,
-            "known_nodes": sorted(self._known_nodes) if self._known_nodes is not None else None,
-            "history": self.history,
-        }
-        (folder / "shelver.json").write_text(json.dumps(state, indent=1, ensure_ascii=False))
-        self.taxonomy.to_tsv(folder / "taxonomy.tsv")
-        self._save_state(folder)
-        return folder
+        Raises:
+            ModelFolderError: If the folder holds other files.
+        """
+        return persistence.save(self, path)
 
     @classmethod
-    def load(cls, path: str | Path, *, device: str = "auto", progress: bool = True) -> Self:
-        """Load a model saved with ``save``.
+    def load(
+        cls,
+        path: str | Path,
+        *,
+        device: str = "auto",
+        precision: Precision = "auto",
+        inference_batch_size: Any = "auto",
+        progress: bool = True,
+    ) -> Self:
+        """Load a model saved with ``save``, with new runtime choices.
 
         Called on ``Classifier`` itself (or through ``shelver.load``), it loads any method. Large
         weights load from the folder on first use, so keep the folder while the model is in use.
 
         Raises:
-            CorpusError: If the folder holds no saved model.
-            ShelverError: If the folder holds another method than this class.
+            ModelFolderError: If the folder holds no saved model, or another method than this
+                class.
         """
-        folder = Path(path)
-        state_file = folder / "shelver.json"
-        if not state_file.exists():
-            raise CorpusError(f"{folder} holds no saved model (no shelver.json).")
-        state = json.loads(state_file.read_text())
-        from shelver.registry import get_method
-
-        method = get_method(state["method"])
-        if cls is not Classifier and not issubclass(method, cls):
-            raise ShelverError(
-                f"{folder} holds a {method.__name__} model, not a {cls.__name__}. Load it with "
-                f"{method.__name__}.load or shelver.load."
-            )
-        taxonomy = Taxonomy.from_tsv(folder / "taxonomy.tsv")
-        config = method.config_class.from_dict(state["config"])
-        model = method(taxonomy, config=config, device=device, progress=progress)
-        model.preset = state.get("preset")
-        model.threshold = float(state["threshold"])
-        model.threshold_tuned = bool(state["threshold_tuned"])
-        model.settings = dict(state["settings"])
-        counts = state.get("label_counts")
-        model.label_counts = Counter(counts) if counts is not None else None
-        model.trained_on = state.get("trained_on")
-        model.tuned_on = state.get("tuned_on")
-        known = state.get("known_nodes")
-        model._known_nodes = frozenset(known) if known is not None else None
-        model.history = list(state.get("history") or [])
-        model._load_state(folder)
+        model = persistence.load(
+            cls,
+            path,
+            device=device,
+            precision=precision,
+            inference_batch_size=inference_batch_size,
+            progress=progress,
+        )
         return model  # type: ignore[return-value]
 
-    # ---------- Warnings ----------
+    # ---------- Checks and warnings ----------
+
+    def _check_trained(self) -> None:
+        if self.requires_training and self.trained_on is None:
+            raise NotFittedError(
+                f"{type(self).__name__} is not trained yet: call fit(train, dev=...) first."
+            )
+
+    def _prepare_input(self, docs: Any) -> Corpus:
+        self._check_trained()
+        corpus = as_corpus(docs, what="input")
+        self._warn_before_predict()
+        return corpus
 
     def _warn_before_predict(self) -> None:
         name = type(self).__name__
@@ -372,7 +401,7 @@ class Classifier(ABC):
                 f"{name} uses its default threshold {self.threshold:.3g}, which is not tuned. "
                 "Tune it with model.tune(dev) on about 200 labelled documents.",
                 ShelverWarning,
-                stacklevel=3,
+                stacklevel=4,
             )
         if self.info.new_nodes or self._known_nodes is None:
             return
@@ -386,10 +415,8 @@ class Classifier(ABC):
                 "they score 0. Methods that read node names can: `shelver methods` lists them "
                 "under 'new nodes'.",
                 ShelverWarning,
-                stacklevel=3,
+                stacklevel=4,
             )
-
-    # ---------- Helpers ----------
 
     def _hold_out(self, train: Corpus) -> tuple[Corpus, Corpus]:
         if len(train) < MIN_DOCS_FOR_SPLIT:
@@ -426,6 +453,19 @@ class Classifier(ABC):
 # =============================================================================
 
 
-def load(path: str | Path, *, device: str = "auto", progress: bool = True) -> Classifier:
+def load(
+    path: str | Path,
+    *,
+    device: str = "auto",
+    precision: Precision = "auto",
+    inference_batch_size: Any = "auto",
+    progress: bool = True,
+) -> Classifier:
     """Load any saved model: ``model = shelver.load("my-model/")``."""
-    return Classifier.load(path, device=device, progress=progress)
+    return Classifier.load(
+        path,
+        device=device,
+        precision=precision,
+        inference_batch_size=inference_batch_size,
+        progress=progress,
+    )

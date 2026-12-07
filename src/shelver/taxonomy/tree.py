@@ -24,7 +24,7 @@ Example:
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,13 +39,10 @@ from shelver.taxonomy.readers import (
     parents_from_paths,
     read_tsv,
 )
-from shelver.taxonomy.validation import check_id, index_tree
+from shelver.taxonomy.validation import ROOT, check_id, index_tree
 
 if TYPE_CHECKING:
     import pandas as pd
-
-ROOT = "ROOT"
-"""Id of the implicit root. Level-1 nodes have it as their parent; no node may use it as its id."""
 
 
 # =============================================================================
@@ -254,12 +251,9 @@ class Taxonomy:
         return max(self._level.values(), default=0)
 
     @property
-    def levels(self) -> dict[int, int]:
-        """The number of nodes per level."""
-        counts: dict[int, int] = {}
-        for level in self._level.values():
-            counts[level] = counts.get(level, 0) + 1
-        return dict(sorted(counts.items()))
+    def nodes_per_level(self) -> dict[int, int]:
+        """The number of nodes of every level, from level 1 down."""
+        return dict(sorted(Counter(self._level.values()).items()))
 
     def ancestors(self, node: str) -> tuple[str, ...]:
         """The ancestors of a node, nearest first, without ``ROOT``."""
@@ -310,18 +304,40 @@ class Taxonomy:
         return frozenset(out)
 
     def is_closed(self, labels: Iterable[str]) -> bool:
-        """Whether every label's parent is also a label (or ``ROOT``)."""
+        """Whether every label's parent is also a label (or ``ROOT``).
+
+        Raises:
+            UnknownNodeError: If a label is not in the taxonomy.
+        """
         labels = set(labels)
+        for n in labels:
+            self._check(n)
         return all(self._parent[n] == ROOT or self._parent[n] in labels for n in labels)
 
     def missing_ancestors(self, labels: Iterable[str]) -> list[tuple[str, str]]:
-        """The (label, missing parent) pairs that keep a label set from being closed."""
+        """The (label, missing parent) pairs that keep a label set from being closed.
+
+        Raises:
+            UnknownNodeError: If a label is not in the taxonomy.
+        """
         labels = set(labels)
+        for n in labels:
+            self._check(n)
         return sorted(
             (n, self._parent[n])
             for n in labels
             if self._parent[n] != ROOT and self._parent[n] not in labels
         )
+
+    def most_specific(self, labels: Iterable[str]) -> tuple[str, ...]:
+        """The labels that are not the parent of another label: the deepest node of every path.
+
+        The labels keep their order. For an ancestor-closed set, these nodes and their ancestors
+        give the set back.
+        """
+        labels = list(labels)
+        parents = {self._parent.get(n) for n in labels}
+        return tuple(n for n in labels if n not in parents)
 
     # ---------- Growth ----------
 
@@ -344,7 +360,7 @@ class Taxonomy:
         """
         node = check_id(node, lambda n: f"node {n!r}")
         if node in self._parent:
-            raise TaxonomyError(f"node {node!r} is already in the taxonomy.")
+            raise TaxonomyError(f"node {node!r} is already in the taxonomy. Pick another id.")
         if parent != ROOT and parent not in self._parent:
             raise UnknownNodeError(
                 f"the parent {parent!r} is not in the taxonomy.{did_you_mean(parent, self._parent)}"
@@ -386,12 +402,15 @@ class Taxonomy:
         return dict(self._level)
 
     def rows(self) -> list[Node]:
-        """All nodes, level by level, in source order within a level."""
-        order = {n: i for i, n in enumerate(self._parent)}
-        return [self[n] for n in sorted(self._parent, key=lambda n: (self._level[n], order[n]))]
+        """All nodes, in the order of the taxonomy."""
+        return [self[n] for n in self._parent]
 
     def to_tsv(self, path: str | Path) -> None:
-        """Write the taxonomy in the research TSV format, level by level."""
+        """Write the taxonomy in the research TSV format, in its own order.
+
+        ``Taxonomy.from_tsv`` reads the file back into an equal taxonomy. A taxonomy read from a
+        research file keeps that file's order, level by level.
+        """
         with open_text(Path(path), "w") as f:
             f.write("\t".join(TSV_HEADER) + "\n")
             for n in self.rows():
@@ -418,9 +437,9 @@ class Taxonomy:
     __hash__ = None  # type: ignore[assignment]
 
     def __repr__(self) -> str:
-        per_level = " / ".join(f"{c:,}" for c in self.levels.values())
+        per_level = " / ".join(f"{c:,}" for c in self.nodes_per_level.values())
         added = f"; {self._version} added" if self._version else ""
-        levels = len(self.levels)
+        levels = len(self.nodes_per_level)
         plural = "level" if levels == 1 else "levels"
         return f"Taxonomy({len(self):,} nodes, {levels} {plural}: {per_level}{added})"
 

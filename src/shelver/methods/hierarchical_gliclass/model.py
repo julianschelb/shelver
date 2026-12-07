@@ -27,25 +27,21 @@ Example:
 
 from __future__ import annotations
 
-import json
 import logging
 import random
-from collections.abc import Mapping, Sequence
+import shutil
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
-import numpy as np
-
+from shelver.backbones.embedder import NodeVectors
+from shelver.callbacks import notify
 from shelver.corpus import Corpus
-from shelver.documents import LabelledDocument
-from shelver.errors import ShelverError
-from shelver.methods.base import Classifier
-from shelver.methods.hierarchical_gliclass.config import HGLiClassConfig
-from shelver.methods.hierarchical_gliclass.config import presets as all_presets
+from shelver.errors import ConfigError
+from shelver.methods.hierarchical_gliclass.config import PRESETS, HGLiClassConfig
 from shelver.methods.hierarchical_gliclass.decoding import (
     average,
     combine_direct,
-    count_passes,
     expected_hf1,
     per_doc_norm,
     relative,
@@ -61,12 +57,21 @@ from shelver.methods.hierarchical_gliclass.label_texts import LabelTexts
 from shelver.methods.hierarchical_gliclass.losses import Loss, prior_logits
 from shelver.methods.hierarchical_gliclass.training import train
 from shelver.methods.hierarchical_gliclass.tree import ChunkTree
-from shelver.methods.hierarchical_gliclass.tuning import settings, tune
-from shelver.methods.hierarchical_gliclass.walk import Decisions, decide, replay
+from shelver.methods.hierarchical_gliclass.tuning import setting_grid, tune
+from shelver.methods.hierarchical_gliclass.walk import Decisions, Scorer, replay
+from shelver.methods.hierarchical_gliclass.walker import GLiClassWalker
 from shelver.registry import method_info
 from shelver.taxonomy import Taxonomy
 
+if TYPE_CHECKING:
+    from shelver.methods.hierarchical_gliclass.ensemble import HierarchicalGLiClassEnsemble
+
 logger = logging.getLogger("shelver")
+
+ENCODER_BATCH = 16
+"""Documents per batch of the dense encoder, as in the research caches."""
+ENCODER_BATCH_TOKENS = 16384
+"""Tokens per batch of the dense encoder."""
 
 Views = tuple[list[list[Decisions]], list[dict[str, float]] | None, float]
 """Per walk the decisions of every document, the direct scores if any, and passes per document."""
@@ -76,7 +81,7 @@ Views = tuple[list[list[Decisions]], list[dict[str, float]] | None, float]
 # =============================================================================
 
 
-class HierarchicalGLiClass(Classifier):
+class HierarchicalGLiClass(GLiClassWalker):
     """GLiClass fine-tuned on the walk through the taxonomy; the recommended method.
 
     Without training documents, ``fit(dev=dev)`` tunes the pretrained model as a zero-shot
@@ -93,7 +98,7 @@ class HierarchicalGLiClass(Classifier):
 
     info = method_info("hierarchical-gliclass")
     config_class = HGLiClassConfig
-    presets = all_presets()
+    presets = PRESETS
     default_preset = "recommended"
     tunable: ClassVar[frozenset[str]] = frozenset(
         {
@@ -110,7 +115,13 @@ class HierarchicalGLiClass(Classifier):
             "dev_max",
         }
     )
-    summary_fields: ClassVar[tuple[str, ...]] = ("model", "children", "depth", "bottom_up")
+    summary_fields: ClassVar[tuple[str, ...]] = (
+        "model",
+        "label_children",
+        "label_depth",
+        "bottom_up",
+    )
+    uses_callbacks = True
     config: HGLiClassConfig
 
     def __init__(
@@ -118,45 +129,19 @@ class HierarchicalGLiClass(Classifier):
         taxonomy: Taxonomy,
         config: HGLiClassConfig | None = None,
         *,
-        scorer: Any = None,
+        scorer: Scorer | None = None,
         encoder: Any = None,
         loss: Loss | None = None,
         **kwargs: Any,
     ):
-        super().__init__(taxonomy, config, **kwargs)
-        self._scorer = scorer
+        super().__init__(taxonomy, config, scorer=scorer, **kwargs)
         self._encoder = encoder
         self._loss = loss
-        self._weights: Path | None = None
         self._trained = False
-        self._labels: LabelTexts | None = None
-        self._tree: ChunkTree | None = None
-        self._node_vectors: dict[str, np.ndarray] = {}
+        self._node_vectors = NodeVectors()
         self.budget: dict[str, int] = {}
 
     # ---------- Backbones ----------
-
-    @property
-    def scorer(self) -> Any:
-        """The decision model, loaded on first use."""
-        if self._scorer is None:
-            from shelver.backbones.gliclass import GLiClassScorer, resolve_gliclass
-
-            c = self.config
-            if self._weights is not None:
-                repo, revision = str(self._weights), None
-            else:
-                repo, revision = resolve_gliclass(c.model, c.language, c.revision)
-            batch = self.runtime.batch_size
-            self._scorer = GLiClassScorer(
-                repo,
-                revision,
-                device=self.runtime.resolved_device(),
-                batch_size=32 if batch == "auto" else int(batch),
-                max_length=c.max_length,
-                min_text_tokens=c.min_text_tokens,
-            )
-        return self._scorer
 
     @property
     def encoder(self) -> Any:
@@ -169,43 +154,31 @@ class HierarchicalGLiClass(Classifier):
                 c.embedder,
                 c.embedder_revision,
                 device=self.runtime.resolved_device(),
-                batch_size=16,
+                precision=self.runtime.precision_for("fp16"),
+                batch_size=ENCODER_BATCH,
                 max_tokens=c.embedder_max_tokens,
-                max_batch_tokens=16384,
+                max_batch_tokens=ENCODER_BATCH_TOKENS,
             )
         return self._encoder
 
-    def _structures(self) -> tuple[Any, ChunkTree, LabelTexts]:
-        """The scorer, the chunk tree and the label texts, rebuilt when the taxonomy grew."""
-        tax, c = self.taxonomy, self.config
-        if (
-            self._tree is None
-            or self._labels is None
-            or self._tree.version != tax.version
-            or len(self._tree.parent) != len(tax)
-        ):
-            labels = LabelTexts(tax, c.children, c.depth, c.words)
-            scorer = self.scorer
-            self._tree = ChunkTree(
-                tax, labels, scorer.label_tokens, scorer.label_budget, c.chunk_size
+    def _label_texts(self) -> LabelTexts:
+        c = self.config
+        labels = LabelTexts(self.taxonomy, c.label_children, c.label_depth, c.label_words)
+        if c.needs_embeddings:
+            labels.set_node_vectors(
+                self.taxonomy.nodes, self._node_vectors.matrix(self.taxonomy, self.encoder)
             )
-            if c.needs_embeddings:
-                missing = [n for n in tax.nodes if n not in self._node_vectors]
-                if missing:
-                    vectors = self.encoder.encode([tax.path_text(n) for n in missing])
-                    self._node_vectors.update(zip(missing, vectors))
-                labels.set_node_vectors(
-                    tax.nodes, np.stack([self._node_vectors[n] for n in tax.nodes])
-                )
-            self._labels = labels
-        return self.scorer, self._tree, self._labels
+        return labels
 
-    def _embed(self, keys: Sequence[str], texts: Sequence[str]) -> None:
-        """Similarities of these documents to every node, for the label texts and the extra views."""
+    def _structures_key(self) -> tuple[Any, ...]:
+        return (*super()._structures_key(), self.config.needs_embeddings)
+
+    def _document_labels(self, keys: Sequence[str], texts: Sequence[str]) -> LabelTexts:
+        """The label texts for these documents, with their similarities to the nodes if needed."""
         _, _, labels = self._structures()
-        if self.config.needs_embeddings:
-            labels.sims = {}
-            labels.add_documents(keys, self.encoder.encode(texts))
+        if not self.config.needs_embeddings:
+            return labels
+        return labels.for_documents(keys, self.encoder.encode(texts))
 
     # ---------- Views and decoding ----------
 
@@ -213,32 +186,33 @@ class HierarchicalGLiClass(Classifier):
         self, keys: Sequence[str], texts: Sequence[str], setting: Mapping[str, Any] | None = None
     ) -> Views:
         """The decisions of the walks and the extra views; the loosest walk unless ``setting``."""
-        scorer, tree, labels = self._structures()
+        scorer, tree, _ = self._structures()
         c = self.config
-        self._embed(keys, texts)
+        labels = self._document_labels(keys, texts)
         if setting is None:
             t, k = min(c.expand_thresholds), max(c.max_children)
         else:
             t, k = setting["expand_threshold"], setting["max_children"]
-        scorer.model.eval()
         walks = []
-        ppd = 0.0
+        passes_per_doc = 0.0
         for r in range(c.walks):
-            dec, ppd_r = decide(
-                scorer, tree, labels, keys, texts, t, k, walk_index=r if c.walks > 1 else None
+            decisions, passes = self._walk(
+                labels, keys, texts, t, k, walk_index=r if c.walks > 1 else None
             )
-            ppd = ppd or ppd_r
+            passes_per_doc = passes_per_doc or passes  # the first walk's count, as the pilot
             if c.entry_points:
-                dec, _ = entry_decisions(scorer, tree, labels, keys, texts, dec, c.entry_points)
-            walks.append(dec)
-        dirs = direct_scores(scorer, tree, labels, keys, texts, c.direct) if c.direct else None
-        return walks, dirs, ppd
+                decisions, _ = entry_decisions(
+                    scorer, tree, labels, keys, texts, decisions, c.entry_points
+                )
+            walks.append(decisions)
+        direct = direct_scores(scorer, tree, labels, keys, texts, c.direct) if c.direct else None
+        return walks, direct, passes_per_doc
 
     def _decode(
         self,
         tree: ChunkTree,
         walks: Sequence[Sequence[Decisions]],
-        dirs: Sequence[Mapping[str, float]] | None,
+        direct: Sequence[Mapping[str, float]] | None,
         j: int,
         setting: Mapping[str, Any],
     ) -> dict[str, float]:
@@ -246,32 +220,37 @@ class HierarchicalGLiClass(Classifier):
         c = self.config
         t, k, lam = setting["expand_threshold"], setting["max_children"], setting["bottom_up"]
         per_walk = []
-        for dec in walks:
+        for decisions in walks:
             if c.decoder == "relative":
-                per_walk.append(relative(tree, dec[j], t, k, lam, setting["rho"]))
+                per_walk.append(relative(tree, decisions[j], t, k, lam, setting["rho"]))
             elif c.decoder == "expected_hf1":
-                per_walk.append(expected_hf1(tree, dec[j], t, k, lam, setting["alpha"]))
+                per_walk.append(expected_hf1(tree, decisions[j], t, k, lam, setting["alpha"]))
             else:
-                per_walk.append(replay(tree, dec[j], t, k, lam))
+                per_walk.append(replay(tree, decisions[j], t, k, lam))
         scores = per_walk[0] if len(per_walk) == 1 else average(per_walk)
-        if dirs is not None:
-            scores = combine_direct(tree, scores, dirs[j], setting["beta"])
+        if direct is not None:
+            scores = combine_direct(tree, scores, direct[j], setting["beta"])
         return scores
 
-    def _grid(self) -> Any:
+    def _setting_grid(self) -> Iterator[dict[str, Any]]:
         c = self.config
         if c.direct:
-            return settings(
+            return setting_grid(
                 c.expand_thresholds, c.max_children, c.bottom_up, ("beta", c.direct_weights)
             )
         if c.decoder != "walk":
             name = "rho" if c.decoder == "relative" else "alpha"
-            return settings(
-                c.expand_thresholds, c.max_children, c.bottom_up, (name, c.grid), lam_inside=True
+            return setting_grid(
+                c.expand_thresholds,
+                c.max_children,
+                c.bottom_up,
+                (name, c.decoder_values),
+                bottom_up_innermost=True,
             )
-        return settings(c.expand_thresholds, c.max_children, c.bottom_up)
+        return setting_grid(c.expand_thresholds, c.max_children, c.bottom_up)
 
     def _default_setting(self) -> dict[str, Any]:
+        """The setting before tuning: the first of every grid, 0.1 as expand threshold if offered."""
         c = self.config
         grid = sorted(c.expand_thresholds)
         setting: dict[str, Any] = {
@@ -283,7 +262,7 @@ class HierarchicalGLiClass(Classifier):
         if c.direct:
             setting["beta"] = c.direct_weights[0]
         elif c.decoder != "walk":
-            setting["rho" if c.decoder == "relative" else "alpha"] = c.grid[0]
+            setting["rho" if c.decoder == "relative" else "alpha"] = c.decoder_values[0]
         return setting
 
     def _walks_directly(self, setting: Mapping[str, Any]) -> bool:
@@ -300,29 +279,31 @@ class HierarchicalGLiClass(Classifier):
     # ---------- Hooks ----------
 
     def _tune(self, dev: Corpus) -> Mapping[str, Any]:
-        dev = dev[: self.config.dev_max]
         _, tree, _ = self._structures()
-        walks, dirs, ppd = self._views(dev.ids, dev.texts)
-        gold = {d.id: set(d.labels) for d in dev if isinstance(d, LabelledDocument)}
+        walks, direct, passes_per_doc = self._views(dev.ids, dev.texts)
         tuned = tune(
             dev.ids,
-            gold,
+            dev.gold(),
             tree.parent,
-            lambda j, s: self._decode(tree, walks, dirs, j, s),
-            self._grid(),
+            lambda j, s: self._decode(tree, walks, direct, j, s),
+            self._setting_grid(),
             per_doc=self.config.per_doc_norm,
         )
-        return {**tuned.setting, "dev_hf1": tuned.dev_hf1, "passes_per_doc": round(ppd, 2)}
+        return {
+            **tuned.setting,
+            "dev_hf1": tuned.dev_hf1,
+            "passes_per_doc": round(passes_per_doc, 2),
+        }
 
     def _score(self, corpus: Corpus, *, top: int) -> list[dict[str, float]]:
         setting = self.settings if self.threshold_tuned else self._default_setting()
         _, tree, _ = self._structures()
-        walks, dirs, _ = self._views(
+        walks, direct, _ = self._views(
             corpus.ids, corpus.texts, setting if self._walks_directly(setting) else None
         )
         out = []
         for j in range(len(corpus)):
-            items = top_list(self._decode(tree, walks, dirs, j, setting), top)
+            items = top_list(self._decode(tree, walks, direct, j, setting), top)
             out.append(dict(per_doc_norm(items) if setting["per_doc_norm"] else items))
         return out
 
@@ -330,41 +311,39 @@ class HierarchicalGLiClass(Classifier):
         import torch
 
         c = self.config
-        torch.manual_seed(c.seed)
-        rng = random.Random(c.seed)
-        scorer = self.scorer  # loaded right after the seed, as in the research code
-        cpu_state = torch.get_rng_state()
-        cuda_state = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
-        _, tree, labels = self._structures()
-        self._embed(train_set.ids, train_set.texts)
-        train_sims = labels.sims
-        gold = [d.labels for d in train_set if isinstance(d, LabelledDocument)]
-        prior = prior_logits(tree.parent, gold) if c.logit_adjustment else None
-        torch.set_rng_state(cpu_state)  # loading bge-m3 must not shift the training randomness
-        if cuda_state is not None:
-            torch.cuda.set_rng_state_all(cuda_state)
+        devices = range(torch.cuda.device_count()) if torch.cuda.is_available() else []
+        # The caller's random state is restored afterwards; inside, the seeding follows the
+        # research code.
+        with torch.random.fork_rng(devices=devices):
+            torch.manual_seed(c.seed)
+            rng = random.Random(c.seed)
+            scorer = self.scorer  # loaded right after the seed, as in the research code
+            with torch.random.fork_rng(devices=devices):  # loading bge-m3 must not shift it
+                _, tree, _ = self._structures()
+                labels = self._document_labels(train_set.ids, train_set.texts)
+            gold = list(train_set.gold().values())
+            prior = prior_logits(tree.parent, gold) if c.logit_adjustment else None
 
-        def on_epoch_end(epoch: int, record: dict[str, Any]) -> bool:
-            if c.eval_every_epoch and dev is not None:
-                record["dev_hf1"] = self._tune(dev)["dev_hf1"]
-                labels.sims = train_sims
-                scorer.model.train()
-            return any(bool(cb.on_epoch_end(self, epoch, record)) for cb in callbacks)
+            def on_epoch_end(epoch: int, record: dict[str, Any]) -> bool:
+                if c.eval_every_epoch and dev is not None:
+                    record["dev_hf1"] = self._tune(dev)["dev_hf1"]
+                    scorer.model.train()
+                return notify(callbacks, self, epoch, record)
 
-        self.history, self.budget = train(
-            scorer,
-            tree,
-            labels,
-            gold,
-            train_set.texts,
-            train_set.ids,
-            c,
-            rng,
-            prior=prior,
-            loss=self._loss,
-            show_progress=self.runtime.progress,
-            on_epoch_end=on_epoch_end,
-        )
+            self.history, self.budget = train(
+                scorer,
+                tree,
+                labels,
+                gold,
+                train_set.texts,
+                train_set.ids,
+                c,
+                rng,
+                prior=prior,
+                loss=self._loss,
+                show_progress=self.runtime.progress,
+                on_epoch_end=on_epoch_end,
+            )
         self._trained = True
 
     # ---------- Research helpers ----------
@@ -377,165 +356,47 @@ class HierarchicalGLiClass(Classifier):
         corpus = as_corpus(docs, taxonomy=self.taxonomy, labelled=teacher_forced)
         if not teacher_forced:
             return self._views(corpus.ids, corpus.texts)[0][0]
-        scorer, tree, labels = self._structures()
-        self._embed(corpus.ids, corpus.texts)
-        wanted = [
-            teacher_forced_nodes(tree, d.labels) for d in corpus if isinstance(d, LabelledDocument)
-        ]
+        scorer, tree, _ = self._structures()
+        labels = self._document_labels(corpus.ids, corpus.texts)
+        wanted = [teacher_forced_nodes(tree, gold) for gold in corpus.gold().values()]
         return children_decisions(scorer, tree, labels, corpus.ids, corpus.texts, wanted)
 
     @classmethod
     def ensemble(
         cls, models: Sequence[HierarchicalGLiClass], **kwargs: Any
     ) -> HierarchicalGLiClassEnsemble:
-        """Average the path scores of several models (pilot variant K2); tune it with ``tune(dev)``."""
+        """Average the path scores of several models (pilot variant K2); tune it with ``tune(dev)``.
+
+        Raises:
+            ConfigError: Without models.
+        """
+        # Imported here: the ensemble module builds on this one.
+        from shelver.methods.hierarchical_gliclass.ensemble import HierarchicalGLiClassEnsemble
+
         if not models:
-            raise ShelverError("an ensemble needs at least one model.")
+            raise ConfigError("an ensemble needs at least one model.")
         return HierarchicalGLiClassEnsemble(
             models[0].taxonomy, models[0].config, members=models, **kwargs
         )
 
     # ---------- Persistence ----------
 
+    def _state(self) -> dict[str, Any]:
+        return {"trained": self._trained, "budget": self.budget}
+
+    def _set_state(self, state: Mapping[str, Any]) -> None:
+        self._trained = bool(state.get("trained"))
+        self.budget = dict(state.get("budget") or {})
+
     def _save_state(self, folder: Path) -> None:
         if self._trained:
-            self.scorer.save(folder / "model")
-        if self._node_vectors:
-            nodes = sorted(self._node_vectors)
-            np.save(folder / "node_vectors.npy", np.stack([self._node_vectors[n] for n in nodes]))
-            (folder / "node_vectors.json").write_text(json.dumps(nodes))
-        (folder / "hgliclass.json").write_text(
-            json.dumps({"trained": self._trained, "budget": self.budget})
-        )
+            if self._scorer is None and self._weights is not None:
+                shutil.copytree(self._weights, folder / "model")  # not loaded: copy the files
+            else:
+                self.scorer.save(folder / "model")
+        self._node_vectors.save(folder)
 
     def _load_state(self, folder: Path) -> None:
-        extra = folder / "hgliclass.json"
-        info = json.loads(extra.read_text()) if extra.exists() else {}
-        self._trained = bool(info.get("trained"))
-        self.budget = dict(info.get("budget") or {})
         if self._trained:
             self._weights = folder / "model"
-        if (folder / "node_vectors.npy").exists():
-            nodes = json.loads((folder / "node_vectors.json").read_text())
-            self._node_vectors = dict(zip(nodes, np.load(folder / "node_vectors.npy")))
-
-
-# =============================================================================
-# HierarchicalGLiClassEnsemble
-# =============================================================================
-
-
-class HierarchicalGLiClassEnsemble(HierarchicalGLiClass):
-    """Several hierarchical GLiClass models whose path scores are averaged (pilot variant K2).
-
-    The members keep their own weights and label texts; the ensemble tunes the walk settings and
-    the threshold on the averaged scores. Build one with ``HierarchicalGLiClass.ensemble``.
-    """
-
-    info = method_info("hierarchical-gliclass-ensemble")
-
-    def __init__(
-        self,
-        taxonomy: Taxonomy,
-        config: HGLiClassConfig | None = None,
-        *,
-        members: Sequence[HierarchicalGLiClass] = (),
-        **kwargs: Any,
-    ):
-        super().__init__(taxonomy, config, **kwargs)
-        self.members = list(members)
-
-    def _views(
-        self, keys: Sequence[str], texts: Sequence[str], setting: Mapping[str, Any] | None = None
-    ) -> Views:
-        walks: list[list[Decisions]] = []
-        ppd = 0.0
-        for member in self.members:
-            member_walks, _, member_ppd = member._views(keys, texts)
-            walks.extend(member_walks)
-            ppd += member_ppd
-        return walks, None, ppd
-
-    def _structures(self) -> tuple[Any, ChunkTree, LabelTexts]:
-        if not self.members:
-            raise ShelverError("the ensemble has no members.")
-        return self.members[0]._structures()
-
-    def _grid(self) -> Any:
-        c = self.config
-        return settings(c.expand_thresholds, c.max_children, c.bottom_up, lam_inside=True)
-
-    def _train(self, train_set: Corpus, dev: Corpus | None, callbacks: Sequence[Any]) -> None:
-        for member in self.members:
-            if not member.is_fitted:
-                member.fit(train_set, dev, callbacks=callbacks)
-
-    def _walks_directly(self, setting: Mapping[str, Any]) -> bool:
-        return False
-
-    def _save_state(self, folder: Path) -> None:
-        for i, member in enumerate(self.members):
-            member.save(folder / "members" / str(i))
-
-    def _load_state(self, folder: Path) -> None:
-        root = folder / "members"
-        paths = sorted(root.iterdir(), key=lambda p: int(p.name)) if root.exists() else []
-        self.members = [HierarchicalGLiClass.load(p, device=self.runtime.device) for p in paths]
-
-
-# =============================================================================
-# ZeroShotGLiClass
-# =============================================================================
-
-
-class ZeroShotGLiClass(HierarchicalGLiClass):
-    """GLiClass without training: it walks down the taxonomy and decides which children apply.
-
-    The label text of a node is its path. Tuning chooses the expand threshold, the number of
-    children, the normalisation and the threshold on development documents; a tie goes to the
-    setting with fewer passes, as in ``hmc/methods/gliclass/gliclass_zs.py``.
-    """
-
-    info = method_info("zero-shot-gliclass")
-    presets = {
-        "default": {"children": "none"},
-        "base": {"children": "none", "model": "base"},
-        "edge": {"children": "none", "model": "edge"},
-    }
-    default_preset = "default"
-    summary_fields: ClassVar[tuple[str, ...]] = ("model",)
-
-    def _tune(self, dev: Corpus) -> Mapping[str, Any]:
-        c = self.config
-        dev = dev[: c.dev_max]
-        _, tree, _ = self._structures()
-        walks, _, _ = self._views(dev.ids, dev.texts)
-        dec = walks[0]
-        gold = {d.id: set(d.labels) for d in dev if isinstance(d, LabelledDocument)}
-        results = []
-        from shelver.evaluation.thresholds import best_threshold
-
-        for t in sorted(c.expand_thresholds):
-            for k in sorted(c.max_children):
-                raw = {i: top_list(replay(tree, d, t, k), 200) for i, d in zip(dev.ids, dec)}
-                passes = round(sum(count_passes(tree, d, t, k) for d in dec) / max(1, len(dec)), 2)
-                for norm in c.per_doc_norm:
-                    preds = {i: per_doc_norm(x) if norm else x for i, x in raw.items()}
-                    threshold, hf1 = best_threshold(preds, gold, tree.parent)
-                    results.append(
-                        {
-                            "expand_threshold": t,
-                            "max_children": k,
-                            "bottom_up": 0.0,
-                            "per_doc_norm": norm,
-                            "threshold": threshold,
-                            "dev_hf1": round(hf1, 5),
-                            "passes_per_doc": passes,
-                        }
-                    )
-        return max(results, key=lambda r: (r["dev_hf1"], -r["passes_per_doc"]))
-
-    def _train(self, train_set: Corpus, dev: Corpus | None, callbacks: Sequence[Any]) -> None:
-        raise ShelverError(
-            "ZeroShotGLiClass does not train; use HierarchicalGLiClass to fine-tune."
-        )
+        self._node_vectors = NodeVectors.load(folder)

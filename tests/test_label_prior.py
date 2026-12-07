@@ -11,6 +11,8 @@ from shelver import (
     CorpusError,
     LabelledDocument,
     LabelPrior,
+    ModelFolderError,
+    NotFittedError,
     ShelverError,
     ShelverWarning,
 )
@@ -64,9 +66,10 @@ class TestFit:
         with pytest.raises(ConfigError, match="cannot change after training"):
             model.tune(data.dev, seed=3)
 
-    def test_taxonomy_is_required(self):
-        with pytest.raises(TypeError, match="Taxonomy.from_tsv"):
-            LabelPrior("taxonomy.tsv")
+    def test_taxonomy_is_required(self, example_dir):
+        with pytest.raises(TypeError, match="needs a Taxonomy or the path"):
+            LabelPrior(["not", "a", "taxonomy"])
+        assert len(LabelPrior(example_dir / "taxonomy.tsv").taxonomy) == 15
 
 
 class TestPredict:
@@ -77,8 +80,14 @@ class TestPredict:
         assert preds[0].labels == preds[1].labels
         assert model.predict(["x"], threshold=0.99)[0].labels == ()
 
+    def test_predict_before_training_raises(self, data):
+        with pytest.raises(NotFittedError, match="LabelPrior is not trained yet"):
+            LabelPrior(data.taxonomy).predict(["x"])
+
     def test_untuned_threshold_warns_once(self, data):
         model = LabelPrior(data.taxonomy)
+        model._train(data.train, None, ())  # trained, but not tuned
+        model.trained_on = len(data.train)
         with pytest.warns(ShelverWarning, match="default threshold 0.5, which is not tuned"):
             model.predict(["x"])
         with warnings.catch_warnings():
@@ -121,7 +130,7 @@ class TestPersistence:
             loaded.predict(["x"])
 
     def test_missing_folder(self, tmp_path):
-        with pytest.raises(CorpusError, match="holds no saved model"):
+        with pytest.raises(ModelFolderError, match="holds no saved model"):
             shelver.load(tmp_path)
 
 

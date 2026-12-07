@@ -21,6 +21,9 @@ from shelver.methods.hierarchical_gliclass.tree import ChunkTree
 from shelver.methods.hierarchical_gliclass.walk import Decisions, Scorer
 from shelver.taxonomy import ROOT
 
+DIRECT_CHUNK_SIZE = 24
+"""Nodes per pass of the direct score, as in pilot variant J."""
+
 # =============================================================================
 # Extra passes
 # =============================================================================
@@ -65,6 +68,8 @@ def entry_decisions(
     """
     wanted = []
     for j, key in enumerate(keys):
+        # The parents along the path of every entry point, wherever the walk did not decide the
+        # child below them: their children are scored as well.
         need: set[str] = set()
         for entry in labels.top_nodes(key, m, min_level=2):
             n = entry
@@ -86,7 +91,7 @@ def direct_scores(
     keys: Sequence[str],
     texts: Sequence[str],
     n: int,
-    chunk: int = 24,
+    chunk: int = DIRECT_CHUNK_SIZE,
 ) -> list[dict[str, float]]:
     """Variant J: one flat pass over the ``n`` nodes most similar to each document."""
     cut, ntok = scorer.cut_texts(texts)
@@ -95,7 +100,7 @@ def direct_scores(
         candidates = labels.top_nodes(key, n, min_level=1)
         for b in range(0, len(candidates), chunk):
             part = candidates[b : b + chunk]
-            tokens = sum(tree.ltok[c] for c in part)
+            tokens = sum(tree.label_token_counts[c] for c in part)
             items.append((cut[j], ntok[j], [labels.text(key, c) for c in part], tokens))
             where.append((j, part))
     out: list[dict[str, float]] = [{} for _ in texts]

@@ -18,17 +18,15 @@ adjustment is the share of the parent's training documents with the node, with a
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from shelver.corpus import Corpus
-from shelver.documents import LabelledDocument
 from shelver.errors import ConfigError
-from shelver.methods.encoder import EncoderConfig, EncoderMethod
-from shelver.methods.flat.flat import pooled_output, two_layer_head
+from shelver.methods.encoder import EncoderConfig, EncoderMethod, pooled_output, two_layer_head
 from shelver.registry import method_info
-from shelver.taxonomy import ROOT
+from shelver.taxonomy import ROOT, Taxonomy
 
 # =============================================================================
 # ConditionalBert
@@ -49,9 +47,12 @@ class ConditionalConfig(EncoderConfig):
     """Dropout on the pooled output."""
 
     def validate(self) -> None:
+        """Check the output."""
         super().validate()
         if self.output not in ("auto", "sigmoid", "softmax"):
-            raise ConfigError("ConditionalConfig: output must be auto, sigmoid or softmax.")
+            raise ConfigError(
+                f"ConditionalConfig: output must be auto, sigmoid or softmax, not {self.output!r}."
+            )
 
 
 class ConditionalBert(EncoderMethod):
@@ -61,10 +62,12 @@ class ConditionalBert(EncoderMethod):
     config_class = ConditionalConfig
     config: ConditionalConfig
 
-    def __init__(self, taxonomy: Any, config: ConditionalConfig | None = None, **kwargs: Any):
+    def __init__(self, taxonomy: Taxonomy, config: ConditionalConfig | None = None, **kwargs: Any):
         super().__init__(taxonomy, config, **kwargs)
         self.output = "sigmoid"
+        """The output the training data chose: ``"sigmoid"`` or ``"softmax"``."""
         self._structure: dict[str, Any] = {}
+        self._log_prior: Any = None
 
     # ---------- Structure ----------
 
@@ -95,6 +98,11 @@ class ConditionalBert(EncoderMethod):
         return self._structure
 
     def _log_softmax_groups(self, z: Any) -> Any:
+        """A log-softmax within every group of siblings, computed for all groups at once.
+
+        The maximum and the sum of every group are gathered with scatter operations over the
+        group index of each output, the usual stable log-sum-exp per group.
+        """
         import torch
 
         s = self._index()
@@ -120,13 +128,10 @@ class ConditionalBert(EncoderMethod):
 
     # ---------- Hooks ----------
 
-    def prepare(self, train: Corpus) -> None:
+    def _prepare(self, train: Corpus) -> None:
         import torch
 
-        gold = [d.labels for d in train if isinstance(d, LabelledDocument)]
-        single = all(
-            sum(1 for n in g if not any(self.taxonomy.parent(c) == n for c in g)) <= 1 for g in gold
-        )
+        single = all(len(self.taxonomy.most_specific(g)) <= 1 for g in train.labels)
         self.output = (
             self.config.output
             if self.config.output != "auto"
@@ -142,34 +147,41 @@ class ConditionalBert(EncoderMethod):
         self._log_prior = torch.log(torch.tensor(prior, device=self._device()))
         self._index()
 
-    def build_head(self, hidden: int) -> Any:
+    def _build_head(self, hidden: int) -> Any:
         return two_layer_head(hidden, self.config.hidden, len(self.nodes), self.config.dropout)
 
-    def pooled(self, output: Any) -> Any:
+    def _pooled(self, output: Any) -> Any:
         return pooled_output(output)
 
-    def loss(self, logits: Any, targets: Any) -> Any:
+    def _loss(self, logits: Any, targets: Any) -> Any:
         import torch
 
         if self.output == "softmax":
             logp = self._log_softmax_groups(logits + self.config.tau * self._log_prior)
             return -(logp * targets).sum(dim=1).mean()
-        s = self._index()
-        parent = s["parent"]
-        mask = torch.where(parent < 0, torch.ones_like(targets), targets[:, parent.clamp(min=0)])
-        p = logits.sigmoid().clamp(1e-7, 1 - 1e-7)
-        return -(torch.log(p) * targets + (1 - targets) * mask * torch.log(1 - p)).sum(dim=1).mean()
+        # Binary cross-entropy on the top level and on the children of gold nodes: the weight of
+        # a node is whether its parent is gold. Labels are ancestor-closed, so every positive
+        # node has weight 1.
+        parent = self._index()["parent"]
+        weight = torch.where(parent < 0, torch.ones_like(targets), targets[:, parent.clamp(min=0)])
+        return (
+            torch.nn.functional.binary_cross_entropy_with_logits(
+                logits, targets, weight=weight, reduction="none"
+            )
+            .sum(dim=1)
+            .mean()
+        )
 
-    def scores(self, logits: Any) -> Any:
+    def _node_scores(self, logits: Any) -> Any:
         import torch
 
         if self.output == "softmax":
             return torch.exp(self._along_paths(self._log_softmax_groups(logits), "sum"))
         return self._along_paths(logits.sigmoid(), "product")
 
-    def save_extra(self, folder: Path) -> None:
-        (folder / "conditional.txt").write_text(self.output)
+    def _state(self) -> dict[str, Any]:
+        return {**super()._state(), "output": self.output}
 
-    def load_extra(self, folder: Path) -> None:
-        if (folder / "conditional.txt").exists():
-            self.output = (folder / "conditional.txt").read_text().strip()
+    def _set_state(self, state: Mapping[str, Any]) -> None:
+        super()._set_state(state)
+        self.output = str(state.get("output", "sigmoid"))

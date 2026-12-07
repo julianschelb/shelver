@@ -10,7 +10,7 @@ level at a time, so passes of many documents share a batch.
 
 Tuning walks the development documents once with the loosest setting and records every decision;
 every setting of the grid is then evaluated exactly by replaying the walk on the recorded decisions
-(:func:`replay`), since a stricter walk visits a subset of the same chunks. Prediction does the
+(``replay``), since a stricter walk visits a subset of the same chunks. Prediction does the
 same: one loosest walk, decoded with the tuned setting, as ``hmc/methods/hgli/hgli.py`` does. With
 the bottom-up flow this matters: the flow sees the decisions of the deeper nodes the loose walk
 visited.
@@ -19,8 +19,10 @@ visited.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Protocol
+from pathlib import Path
+from typing import Any, Protocol
 
+from shelver.backbones.gliclass import Pass
 from shelver.methods.hierarchical_gliclass.label_texts import LabelTexts
 from shelver.methods.hierarchical_gliclass.tree import ChunkTree
 from shelver.taxonomy import ROOT
@@ -37,10 +39,30 @@ class Scorer(Protocol):
     """What the walk needs from a decision model; ``GLiClassScorer`` is one."""
 
     max_length: int
+    label_budget: int
+    model: Any
+    """The torch module, switched to evaluation mode before a walk."""
 
-    def cut_texts(self, texts: Sequence[str]) -> tuple[list[str], list[int]]: ...
+    def label_tokens(self, text: str) -> int:
+        """The tokens of one label text, with its marker."""
 
-    def score(self, items: Sequence[tuple[str, int, Sequence[str], int]]) -> list[list[float]]: ...
+    def cut_texts(self, texts: Sequence[str]) -> tuple[list[str], list[int]]:
+        """The texts cut to what a pass can read, and their token counts."""
+
+    def score(self, passes: Sequence[Pass]) -> list[list[float]]:
+        """The score of every label of every pass."""
+
+
+class TrainableScorer(Scorer, Protocol):
+    """What training needs on top: logits with gradients, the device, and saving."""
+
+    device: Any
+
+    def logits(self, texts: Sequence[str], labels: Sequence[Sequence[str]]) -> Any:
+        """The logits of a batch of passes, with gradients."""
+
+    def save(self, folder: Path) -> None:
+        """Save the weights and the tokenizer."""
 
 
 # =============================================================================
@@ -69,15 +91,16 @@ def walk(
     """Walk all documents together; returns per document the decisions and the number of passes."""
     cut, ntok = scorer.cut_texts(texts)
     n = len(texts)
-    dec: list[Decisions] = [{} for _ in range(n)]
+    decisions: list[Decisions] = [{} for _ in range(n)]
     path: list[dict[str, float]] = [{ROOT: 1.0} for _ in range(n)]
     passes = [0] * n
     frontier = [(j, ROOT) for j in range(n)]
     while frontier:
-        items, where = [], []
+        batch: list[Pass] = []
+        owners: list[tuple[int, list[str]]] = []  # the document and the chunk of every pass
         for j, node in frontier:
             for chunk, tokens in zip(tree.chunks[node], tree.chunk_tokens[node]):
-                items.append(
+                batch.append(
                     (
                         cut[j],
                         ntok[j],
@@ -85,18 +108,18 @@ def walk(
                         tokens,
                     )
                 )
-                where.append((j, chunk))
-        for (j, chunk), scores in zip(where, scorer.score(items)):
+                owners.append((j, chunk))
+        for (j, chunk), scores in zip(owners, scorer.score(batch)):
             passes[j] += 1
-            dec[j].update(zip(chunk, scores))
-        new: list[tuple[int, str]] = []
+            decisions[j].update(zip(chunk, scores))
+        next_frontier: list[tuple[int, str]] = []
         for j, node in frontier:
             base = path[j][node]
             for c in tree.children[node]:
-                path[j][c] = base * dec[j][c]
-            new.extend((j, c) for c in select(tree, node, path[j], t, k))
-        frontier = new
-    return dec, passes
+                path[j][c] = base * decisions[j][c]
+            next_frontier.extend((j, c) for c in select(tree, node, path[j], t, k))
+        frontier = next_frontier
+    return decisions, passes
 
 
 def decide(

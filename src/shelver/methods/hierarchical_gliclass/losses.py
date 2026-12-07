@@ -14,6 +14,7 @@ A loss is a callable ``(logits, targets, mask) -> loss``; pass another one to
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -63,10 +64,7 @@ def prior_logits(
     parents: Mapping[str, str], gold_sets: Sequence[frozenset[str]]
 ) -> dict[str, float]:
     """log prior(node | parent): the smoothed share of the parent's training documents with the node."""
-    freq: dict[str, int] = {}
-    for labels in gold_sets:
-        for n in labels:
-            freq[n] = freq.get(n, 0) + 1
+    freq = Counter(n for labels in gold_sets for n in labels)
     out = {}
     for n, p in parents.items():
         fp = len(gold_sets) if p == ROOT else freq.get(p, 0)

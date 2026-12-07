@@ -26,7 +26,8 @@ def main() -> None:
     print(model)
 
     prior = shelver.LabelPrior(data.taxonomy).fit(train, dev=data.dev)
-    print(shelver.compare({"hierarchical GLiClass": model, "label prior": prior}, train, data.dev, data.test, baseline=1))
+    methods = {"hierarchical GLiClass": model, "label prior": prior}
+    print(shelver.compare(methods, data.test, train=train, baseline=1))
 
 
 if __name__ == "__main__":

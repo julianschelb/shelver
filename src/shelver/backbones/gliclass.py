@@ -44,8 +44,8 @@ GLICLASS_MODELS: dict[str, dict[str, tuple[str, str]]] = {
 }
 """Model size to language (``"en"`` or ``"multi"``) to (Hub id, revision)."""
 
-Item = tuple[str, int, Sequence[str], int]
-"""One pass: (cut text, its tokens, label texts, label tokens)."""
+Pass = tuple[str, int, Sequence[str], int]
+"""One multi-label pass: (cut text, its tokens, label texts, label tokens)."""
 
 # =============================================================================
 # Model choice
@@ -80,6 +80,8 @@ class GLiClassScorer:
         repo: A Hub id or a local folder.
         revision: The revision of a Hub model.
         device: ``"cpu"``, ``"cuda"`` or ``"cuda:1"``.
+        precision: The autocast precision: ``"bf16"`` (the paper's runs on a GPU), ``"fp16"`` or
+            ``"fp32"``; ``"auto"`` gives bf16 on a GPU and fp32 elsewhere. The weights stay fp32.
         batch_size: Passes per forward batch.
         max_length: Tokens per pass, labels and text.
         min_text_tokens: Text tokens every pass keeps at least; sets the label budget of a chunk.
@@ -91,6 +93,7 @@ class GLiClassScorer:
         revision: str | None = None,
         *,
         device: str = "cpu",
+        precision: str = "auto",
         batch_size: int = 32,
         max_length: int = 1024,
         min_text_tokens: int = 256,
@@ -100,18 +103,20 @@ class GLiClassScorer:
         from gliclass.pipeline import UniEncoderZeroShotClassificationPipeline
         from transformers import AutoTokenizer
 
-        self.torch = torch
         self.repo, self.revision = str(repo), revision
         self.device = torch.device(device)
         self.gpu = self.device.type == "cuda"
         model = GLiClassModel.from_pretrained(str(repo), revision=revision)
         if model.config.architecture_type != "uni-encoder":
             raise ConfigError(
-                f"{repo} is a {model.config.architecture_type}; Shelver needs a uni-encoder."
+                f"{repo} is a {model.config.architecture_type}; Shelver needs a uni-encoder. "
+                "Pick a uni-encoder GLiClass model, such as the default sizes."
             )
         if not self.gpu:
-            model = model.float()  # fp32 on the CPU; bf16 autocast on a GPU
-        self.precision = "bf16" if self.gpu else "fp32"
+            model = model.float()  # fp32 weights on the CPU; autocast sets the compute precision
+        if precision == "auto":
+            precision = "bf16" if self.gpu else "fp32"
+        self.precision = precision
         self.params = sum(p.numel() for p in model.parameters())
         self.tok = AutoTokenizer.from_pretrained(str(repo), revision=revision)
         self.pipe = UniEncoderZeroShotClassificationPipeline(
@@ -158,8 +163,10 @@ class GLiClassScorer:
     # ---------- Scoring ----------
 
     def autocast(self) -> Any:
-        """bf16 autocast on a GPU, nothing on a CPU."""
-        return self.torch.autocast("cuda", dtype=self.torch.bfloat16, enabled=self.gpu)
+        """Autocast at the scorer's precision; nothing for fp32."""
+        from shelver.utils.device import autocast
+
+        return autocast(self.device.type, self.precision)
 
     def logits(self, texts: Sequence[str], labels: Sequence[Sequence[str]]) -> Any:
         """The logits of one batch, shape (passes, most labels in a pass); for training."""
@@ -168,24 +175,25 @@ class GLiClassScorer:
         with self.autocast():
             return self.model(**inputs, max_num_classes=n_cls).logits.float()[:, :n_cls]
 
-    def score(self, items: Sequence[Item]) -> list[list[float]]:
+    def score(self, passes: Sequence[Pass]) -> list[list[float]]:
         """The sigmoid score of every label of every pass."""
-        torch = self.torch
-        if not items:
+        import torch
+
+        if not passes:
             return []
-        est = [min(self.max_length, nt + lt + self.overhead) for _, nt, _, lt in items]
-        order = sorted(range(len(items)), key=lambda i: -est[i])
-        out: list[list[float]] = [[] for _ in items]
+        est = [min(self.max_length, nt + lt + self.overhead) for _, nt, _, lt in passes]
+        order = sorted(range(len(passes)), key=lambda i: -est[i])
+        out: list[list[float]] = [[] for _ in passes]
         with torch.inference_mode():
             for b in range(0, len(order), self.batch_size):
                 idx = order[b : b + self.batch_size]
-                labels = [items[i][2] for i in idx]
+                labels = [passes[i][2] for i in idx]
                 probs = (
-                    torch.sigmoid(self.logits([items[i][0] for i in idx], labels)).cpu().tolist()
+                    torch.sigmoid(self.logits([passes[i][0] for i in idx], labels)).cpu().tolist()
                 )
                 for j, i in enumerate(idx):
                     out[i] = probs[j][: len(labels[j])]
-        self.passes += len(items)
+        self.passes += len(passes)
         return out
 
     def save(self, folder: Path) -> None:

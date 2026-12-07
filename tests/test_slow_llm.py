@@ -5,8 +5,7 @@ import re
 import pytest
 
 import shelver
-from shelver.methods.llm import prompts
-from shelver.methods.llm.backends import TransformersBackend
+from shelver.methods.llm import TransformersBackend, prompts
 
 pytestmark = pytest.mark.slow
 

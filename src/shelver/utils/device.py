@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 # =============================================================================
 # Device and precision
 # =============================================================================
@@ -18,19 +20,21 @@ def resolve_device(device: str = "auto") -> str:
     """
     if device != "auto":
         return device
-    try:
-        import torch
-    except ImportError:  # pragma: no cover - torch is a base dependency
-        return "cpu"
+    import torch
+
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
-def resolve_precision(precision: str, device: str) -> str:
-    """The precision for ``"auto"``: bf16 on a GPU that supports it, fp32 otherwise."""
-    if precision != "auto":
-        return precision
-    if not device.startswith("cuda"):
-        return "fp32"
+def torch_dtype(precision: str) -> Any:
+    """The torch dtype of a precision name: ``"bf16"``, ``"fp16"`` or ``"fp32"``."""
     import torch
 
-    return "bf16" if torch.cuda.is_bf16_supported() else "fp16"
+    return {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[precision]
+
+
+def autocast(device: str, precision: str) -> Any:
+    """Mixed precision for a block of inference or training code; nothing for ``"fp32"``."""
+    import torch
+
+    kind = device.split(":")[0]
+    return torch.autocast(kind, dtype=torch_dtype(precision), enabled=precision != "fp32")

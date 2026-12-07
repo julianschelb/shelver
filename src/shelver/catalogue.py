@@ -2,12 +2,93 @@
 """The catalogue of methods: one ``MethodInfo`` per method of the paper.
 
 ``status="available"`` marks the methods of this version; the others are planned. The catalogue is
-data only: ``shelver.registry`` looks methods up in it and imports their classes on first use.
+data: ``shelver.registry`` looks methods up in it and imports their classes on first use.
 """
 
 from __future__ import annotations
 
-from shelver.registry import MethodInfo
+import importlib
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+from shelver.errors import MethodNotAvailableError
+
+if TYPE_CHECKING:
+    from shelver.methods.base import Classifier
+
+Kind = Literal["trained", "trained or zero-shot", "zero-shot", "few-shot", "combination"]
+Gpu = Literal["no", "recommended", "required"]
+Implementation = Literal["native", "wrapped", "external"]
+Status = Literal["available", "planned"]
+
+# =============================================================================
+# MethodInfo
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class MethodInfo:
+    """What a method is and what it needs.
+
+    Attributes:
+        name: The registry name, such as ``"hierarchical-gliclass"``.
+        cls: The class name, such as ``"HierarchicalGLiClass"``.
+        family: The family of the method, such as ``"zero-shot"`` or ``"level-wise"``.
+        kind: Whether it trains, works zero-shot, uses examples without training (few-shot) or
+            combines other methods.
+        summary: One sentence on what it does.
+        training_data: What it needs to work well.
+        gpu: Whether it needs a GPU.
+        implementation: ``native`` (in Shelver), ``wrapped`` (a package, through an extra) or
+            ``external`` (original code in its own environment).
+        new_nodes: Whether it scores nodes added to the taxonomy after training.
+        paper: The reference.
+        module: The module of the class.
+        extras: The extras it needs.
+        aliases: Other names, such as the research names.
+        status: ``available``, or ``planned`` for a later version.
+    """
+
+    name: str
+    cls: str
+    family: str
+    kind: Kind
+    summary: str
+    training_data: str
+    gpu: Gpu
+    implementation: Implementation
+    new_nodes: bool
+    paper: str
+    module: str
+    extras: tuple[str, ...] = ()
+    aliases: tuple[str, ...] = ()
+    status: Status = "planned"
+
+    @property
+    def trains(self) -> bool:
+        """Whether ``fit`` passes training documents to the method: trained and few-shot methods
+        learn from them, and combinations pass them to their members."""
+        return self.kind != "zero-shot"
+
+    @property
+    def requires_training(self) -> bool:
+        """Whether the method cannot predict before it is trained."""
+        return self.kind == "trained"
+
+    def load(self) -> type[Classifier]:
+        """Import and return the class.
+
+        Raises:
+            MethodNotAvailableError: If the method is planned and not part of this version.
+        """
+        if self.status != "available":
+            raise MethodNotAvailableError(
+                f"{self.cls} ({self.name!r}) is planned and not part of this version of Shelver. "
+                "`shelver methods` lists the available methods."
+            )
+        cls: type[Classifier] = getattr(importlib.import_module(self.module), self.cls)
+        return cls
+
 
 _TRAINED = "a few hundred labelled documents or more"
 _ZERO = "none; about 200 labelled documents to tune the threshold"

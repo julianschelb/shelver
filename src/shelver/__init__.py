@@ -20,12 +20,11 @@ Exports:
 - Data: ``Taxonomy``, ``Node``, ``ROOT``, ``Document``, ``LabelledDocument``, ``Corpus``,
   ``Dataset``, ``load_dataset``, ``load_example``;
 - Predictions: ``Prediction``, ``Predictions``, ``Candidate``;
-- Methods: ``Classifier``, ``HierarchicalGLiClass``, ``HGLiClassConfig``,
-  ``HierarchicalGLiClassEnsemble``, ``ZeroShotGLiClass``, ``EmbeddingSimilarity``,
-  ``EmbeddingConfig``, ``FlatBert``, ``ConditionalBert``, ``Hydra``, ``LLMTraversal``,
-  ``LLMRetrievalTraversal``, ``LLMAgent``, ``NameMatch``, ``Annif``, ``Hybrid``, ``Fusion``,
-  ``HiLL``, ``Radar``, ``UniDEC``, ``MatchXML`` (with their configs),
-  ``LabelPrior``, ``LabelPriorConfig``, ``Config``, ``Runtime``, ``load``;
+- Methods: ``Classifier``, ``HierarchicalGLiClass``, ``HierarchicalGLiClassEnsemble``,
+  ``ZeroShotGLiClass``, ``EmbeddingSimilarity``, ``FlatBert``, ``ConditionalBert``, ``Hydra``,
+  ``LLMTraversal``, ``LLMRetrievalTraversal``, ``LLMAgent``, ``NameMatch``, ``Annif``,
+  ``Hybrid``, ``Fusion``, ``HiLL``, ``Radar``, ``UniDEC``, ``MatchXML``, ``LabelPrior``, each with
+  its config, and ``Config``, ``Runtime``, ``load``. A method is imported on first use;
 - Registry: ``list_methods``, ``get_method``, ``create``, ``MethodInfo``, ``recommended``,
   ``RECOMMENDED``;
 - Evaluation: ``evaluate``, ``tune_threshold``, ``compare``, ``Report``, ``Comparison``,
@@ -36,9 +35,10 @@ Exports:
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING, Any
 
-__version__ = "0.0.0"
-
+from shelver._version import __version__
+from shelver.catalogue import MethodInfo
 from shelver.config import Config, Runtime
 from shelver.corpus import Corpus
 from shelver.datasets import Dataset, load_dataset, load_example
@@ -51,10 +51,12 @@ from shelver.errors import (
     LabelError,
     MethodNotAvailableError,
     MissingExtraError,
+    ModelFolderError,
     NotFittedError,
     ShelverError,
     ShelverWarning,
     TaxonomyError,
+    UnknownDocumentError,
     UnknownNodeError,
 )
 from shelver.evaluation import (
@@ -65,61 +67,76 @@ from shelver.evaluation import (
     evaluate,
     tune_threshold,
 )
-from shelver.methods import (
-    AgentConfig,
-    Annif,
-    AnnifConfig,
-    Classifier,
-    ConditionalBert,
-    ConditionalConfig,
-    EmbeddingConfig,
-    EmbeddingSimilarity,
-    FlatBert,
-    FlatConfig,
-    Fusion,
-    FusionConfig,
-    HGLiClassConfig,
-    HierarchicalGLiClass,
-    HierarchicalGLiClassEnsemble,
-    HiLL,
-    Hybrid,
-    HybridConfig,
-    Hydra,
-    HydraConfig,
-    LabelPrior,
-    LabelPriorConfig,
-    LLMAgent,
-    LLMConfig,
-    LLMRetrievalTraversal,
-    LLMTraversal,
-    MatchXML,
-    NameMatch,
-    NameMatchConfig,
-    Radar,
-    RAGConfig,
-    UniDEC,
-    ZeroShotGLiClass,
-    load,
-)
+from shelver.methods import EXPORTS as _METHOD_EXPORTS
+from shelver.methods import Classifier, load
 from shelver.predictions import Candidate, Prediction, Predictions
-from shelver.recommended import RECOMMENDED, recommended
-from shelver.registry import MethodInfo, create, get_method
+from shelver.recommended import RECOMMENDED
+from shelver.registry import create, get_method, recommended
 from shelver.registry import methods as list_methods
 from shelver.taxonomy import ROOT, Node, Taxonomy
 
 logging.getLogger("shelver").addHandler(logging.NullHandler())
 
+
+def __getattr__(name: str) -> Any:
+    if name in _METHOD_EXPORTS:
+        import shelver.methods
+
+        value = getattr(shelver.methods, name)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module 'shelver' has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(__all__)
+
+
+if TYPE_CHECKING:
+    from shelver.methods import (
+        AgentConfig,
+        Annif,
+        AnnifConfig,
+        ConditionalBert,
+        ConditionalConfig,
+        EmbeddingConfig,
+        EmbeddingSimilarity,
+        ExternalConfig,
+        FlatBert,
+        FlatConfig,
+        Fusion,
+        FusionConfig,
+        HGLiClassConfig,
+        HierarchicalGLiClass,
+        HierarchicalGLiClassEnsemble,
+        HiLL,
+        Hybrid,
+        HybridConfig,
+        Hydra,
+        HydraConfig,
+        LabelPrior,
+        LabelPriorConfig,
+        LLMAgent,
+        LLMConfig,
+        LLMRetrievalTraversal,
+        LLMTraversal,
+        MatchXML,
+        MatchXMLConfig,
+        NameMatch,
+        NameMatchConfig,
+        Radar,
+        RAGConfig,
+        UniDEC,
+        ZeroShotGLiClass,
+        ZeroShotGLiClassConfig,
+    )
+
 __all__ = [
-    "AgentConfig",
-    "Annif",
-    "AnnifConfig",
     "RECOMMENDED",
     "ROOT",
     "Candidate",
     "Classifier",
     "Comparison",
-    "ConditionalBert",
-    "ConditionalConfig",
     "ComparisonTable",
     "Config",
     "ConfigError",
@@ -127,10 +144,45 @@ __all__ = [
     "CorpusError",
     "Dataset",
     "Document",
-    "EmbeddingConfig",
-    "EmbeddingSimilarity",
     "EmptyCorpusError",
     "ExternalMethodError",
+    "LabelError",
+    "LabelledDocument",
+    "MethodInfo",
+    "MethodNotAvailableError",
+    "MissingExtraError",
+    "ModelFolderError",
+    "Node",
+    "NotFittedError",
+    "Prediction",
+    "Predictions",
+    "Report",
+    "Runtime",
+    "ShelverError",
+    "ShelverWarning",
+    "Taxonomy",
+    "TaxonomyError",
+    "UnknownDocumentError",
+    "UnknownNodeError",
+    "__version__",
+    "compare",
+    "create",
+    "evaluate",
+    "get_method",
+    "list_methods",
+    "load",
+    "load_dataset",
+    "load_example",
+    "recommended",
+    "tune_threshold",
+    "AgentConfig",
+    "Annif",
+    "AnnifConfig",
+    "ConditionalBert",
+    "ConditionalConfig",
+    "EmbeddingConfig",
+    "EmbeddingSimilarity",
+    "ExternalConfig",
     "FlatBert",
     "FlatConfig",
     "Fusion",
@@ -143,43 +195,19 @@ __all__ = [
     "HybridConfig",
     "Hydra",
     "HydraConfig",
-    "LabelError",
-    "LabelPrior",
-    "LabelPriorConfig",
     "LLMAgent",
     "LLMConfig",
     "LLMRetrievalTraversal",
     "LLMTraversal",
-    "LabelledDocument",
+    "LabelPrior",
+    "LabelPriorConfig",
     "MatchXML",
-    "MethodInfo",
-    "MethodNotAvailableError",
-    "MissingExtraError",
+    "MatchXMLConfig",
     "NameMatch",
     "NameMatchConfig",
-    "Node",
-    "NotFittedError",
-    "Prediction",
-    "Predictions",
     "RAGConfig",
     "Radar",
-    "Report",
-    "Runtime",
-    "ShelverError",
-    "ShelverWarning",
-    "Taxonomy",
-    "TaxonomyError",
     "UniDEC",
-    "UnknownNodeError",
     "ZeroShotGLiClass",
-    "compare",
-    "create",
-    "evaluate",
-    "get_method",
-    "load",
-    "load_dataset",
-    "load_example",
-    "list_methods",
-    "recommended",
-    "tune_threshold",
+    "ZeroShotGLiClassConfig",
 ]

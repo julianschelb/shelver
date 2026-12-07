@@ -13,7 +13,6 @@ moves them).
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -22,6 +21,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from shelver.errors import ExternalMethodError, MethodNotAvailableError
+from shelver.io import read_json, write_json
 
 DRIVERS = Path(str(files("shelver") / "methods" / "external" / "drivers"))
 
@@ -42,34 +42,37 @@ class Spec:
 
 
 SPECS = {
-    "hill": Spec(
-        "hill",
-        "https://github.com/Rooooyy/HILL",
-        "85e90ffb0c9ecdcab8d9da429342b29ddb55b368",
-        "3.10",
-        "MIT",
-    ),
-    "radar": Spec(
-        "radar",
-        "https://github.com/yousef-younes/RADAr",
-        "5cb2b785dd488cab422ac1d3a2d7744ed925c648",
-        "3.12",
-        "none given",
-    ),
-    "unidec": Spec(
-        "unidec",
-        "https://github.com/the-catalyst/UniDEC",
-        "e7638515fe52003265e1a68c756dd11334161a02",
-        "3.11",
-        "MIT in the README, no licence file",
-    ),
-    "matchxml": Spec(
-        "matchxml",
-        "https://github.com/huiyegit/MatchXML",
-        "9a61512369aab8da840f600010a5eb9ed0cf3150",
-        "3.8",
-        "none given",
-    ),
+    spec.name: spec
+    for spec in (
+        Spec(
+            "hill",
+            "https://github.com/Rooooyy/HILL",
+            "85e90ffb0c9ecdcab8d9da429342b29ddb55b368",
+            "3.10",
+            "MIT",
+        ),
+        Spec(
+            "radar",
+            "https://github.com/yousef-younes/RADAr",
+            "5cb2b785dd488cab422ac1d3a2d7744ed925c648",
+            "3.12",
+            "none given",
+        ),
+        Spec(
+            "unidec",
+            "https://github.com/the-catalyst/UniDEC",
+            "e7638515fe52003265e1a68c756dd11334161a02",
+            "3.11",
+            "MIT in the README, no licence file",
+        ),
+        Spec(
+            "matchxml",
+            "https://github.com/huiyegit/MatchXML",
+            "9a61512369aab8da840f600010a5eb9ed0cf3150",
+            "3.8",
+            "none given",
+        ),
+    )
 }
 """The four methods, with the repository, commit and Python version of the paper's runs."""
 
@@ -94,6 +97,11 @@ def home() -> Path:
 
 
 def spec(method: str) -> Spec:
+    """The original code and the environment of a method.
+
+    Raises:
+        MethodNotAvailableError: For a method that does not run out of process.
+    """
     if method not in SPECS:
         raise MethodNotAvailableError(
             f"no out-of-process method {method!r}; the methods are {', '.join(SPECS)}."
@@ -115,13 +123,15 @@ def environment(method: str) -> Environment:
     record = home() / spec(method).name / "environment.json"
     if not record.exists():
         raise ExternalMethodError(
-            f"{method} runs in its own environment, which is not set up yet. Run: shelver external setup {method} "
-            f"(or shelver external register {method} --code-dir ... --python ... for an existing one)."
+            f"{method} runs in its own environment, which is not set up yet. Run: shelver "
+            f"external setup {method} (or shelver external register {method} --code-dir ... "
+            "--python ... for an existing one)."
         )
-    env = Environment(**json.loads(record.read_text()))
+    env = Environment(**read_json(record))
     if not Path(env.python).exists() or not Path(env.code_dir).is_dir():
         raise ExternalMethodError(
-            f"the environment of {method} is broken ({record}); set it up again."
+            f"the environment of {method} is broken ({record}). Run: shelver external setup "
+            f"{method}"
         )
     return env
 
@@ -130,12 +140,16 @@ def register(method: str, code_dir: str | Path, python: str | Path) -> Environme
     """Record an existing checkout of the original code and a Python that can run it."""
     s = spec(method)
     code, py = Path(code_dir).resolve(), Path(python)
-    if not code.is_dir() or not py.exists():
-        raise ExternalMethodError(f"{code} is not a folder or {py} does not exist.")
+    if not code.is_dir():
+        raise ExternalMethodError(
+            f"{code} is not a folder. Pass the checkout of the original code."
+        )
+    if not py.exists():
+        raise ExternalMethodError(f"{py} does not exist. Pass the Python of the environment.")
     env = Environment(method, str(code), str(py), s.repository, s.commit, s.licence)
     folder = home() / s.name
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "environment.json").write_text(json.dumps(asdict(env), indent=1))
+    write_json(folder / "environment.json", asdict(env))
     return env
 
 

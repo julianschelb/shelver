@@ -15,11 +15,21 @@ Example:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 # =============================================================================
 # Callbacks
 # =============================================================================
+
+
+def notify(callbacks: Sequence[Any], model: Any, epoch: int, logs: dict[str, Any]) -> bool:
+    """Call every callback after an epoch; whether any of them asks to stop.
+
+    Every callback runs, even after one has asked to stop, so that each sees every epoch.
+    """
+    stops = [bool(cb.on_epoch_end(model, epoch, logs)) for cb in callbacks]
+    return any(stops)
 
 
 class Callback:
@@ -34,6 +44,7 @@ class PrintMetrics(Callback):
     """Print the record of every epoch."""
 
     def on_epoch_end(self, model: Any, epoch: int, logs: dict[str, Any]) -> bool | None:
+        """Print the epoch's record; never stops training."""
         shown = ", ".join(
             f"{k} {100 * v:.1f}"
             if k.endswith("hf1")
@@ -61,6 +72,7 @@ class EarlyStopping(Callback):
         self.bad = 0
 
     def on_epoch_end(self, model: Any, epoch: int, logs: dict[str, Any]) -> bool | None:
+        """Stop when the metric has not improved for ``patience`` epochs."""
         value = logs.get(self.metric)
         if value is None:
             return None

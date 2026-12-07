@@ -6,111 +6,45 @@ each prompt extends the previous one and the engine's prefix cache reuses it. Th
 children of a node, show a node's path and description, search the node paths by meaning (bge-m3),
 show the most similar training documents with their labels, and submit. After at most 12 turns, or
 when the context is nearly full, one forced final answer follows under a JSON schema. Submitted nodes
-score 1, and the evaluation adds their ancestors. A port of ``hmc/methods/llm/agent.py``.
+score 1, and so do their ancestors. A port of ``hmc/methods/llm/agent.py``.
 """
 
 from __future__ import annotations
 
 import json
-import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, ClassVar
 
 import numpy as np
 
+from shelver.backbones.embedder import NodeVectors
 from shelver.config import Config
 from shelver.corpus import Corpus
-from shelver.documents import LabelledDocument
 from shelver.errors import ConfigError
-from shelver.evaluation.thresholds import best_threshold
 from shelver.methods.llm import prompts
-from shelver.methods.llm.rag import LLMRetrievalTraversal, RAGConfig
+from shelver.methods.llm.backends import LLMBackend
+from shelver.methods.llm.engine import LLMEngineConfig, LLMMethod
+from shelver.methods.llm.rag import RESEARCH_SEED, RetrievalConfig, RetrievalIndex
+from shelver.methods.llm.tools import (
+    AGENT_SYSTEM,
+    AGENT_USER,
+    CALL_RE,
+    FINAL_SCHEMA,
+    FINAL_TOKENS,
+    FORCE_MARGIN,
+    FORCE_TEXT,
+    MAX_QUERY_CHARS,
+    NAME_CHARS,
+    NUDGE_TEXT,
+    PAGE,
+    TOOLS,
+    TURN_MARGIN,
+)
 from shelver.registry import method_info
-from shelver.taxonomy import ROOT
-
-AGENT_SYSTEM = (
-    "You are an expert indexer. You assign a document to all categories of a hierarchical classification scheme "
-    "that apply to it. Explore the scheme with the tools: list the subcategories of a category, look up a "
-    "category's description, search categories by keywords, and look at similar documents from the training data "
-    "with their categories. Choose categories as specific as the document supports; the ancestors of a chosen "
-    "category are added automatically. Refer to categories by their ids. When you are done, call submit with the "
-    "ids of all categories that apply. You have at most {turns} turns."
-)
-AGENT_USER = (
-    'Document:\n"""\n{document}\n"""\n\n'
-    "Top-level categories (id: name; number of subcategories):\n{top}\n\n"
-    "Assign the document to all categories that apply, then call submit."
-)
-FORCE_TEXT = (
-    'You have reached the limit of turns. Answer now with a JSON object {"labels": [...]} that lists the '
-    "ids of all categories that apply to the document."
-)
-NUDGE_TEXT = "Call a tool, or call submit with the ids of all categories that apply."
-
-
-def _function(
-    name: str, description: str, properties: dict[str, Any], required: list[str] | None
-) -> dict[str, Any]:
-    parameters: dict[str, Any] = {"type": "object", "properties": properties}
-    if required is not None:
-        parameters["required"] = required
-    return {
-        "type": "function",
-        "function": {"name": name, "description": description, "parameters": parameters},
-    }
-
-
-TOOLS = [
-    _function(
-        "get_children",
-        "List the subcategories (id: name; number of their own subcategories) of a category. Use the id ROOT for "
-        "the top level. At most 50 per call; use offset for more.",
-        {
-            "node": {"type": "string", "description": "category id, or ROOT"},
-            "offset": {
-                "type": "integer",
-                "description": "skip this many subcategories (default 0)",
-            },
-        },
-        ["node"],
-    ),
-    _function(
-        "get_node",
-        "Path, description and number of subcategories of a category.",
-        {"node": {"type": "string", "description": "category id"}},
-        ["node"],
-    ),
-    _function(
-        "search_labels",
-        "Search categories by meaning: the 10 categories whose paths are most similar to the query.",
-        {"query": {"type": "string", "description": "a few words"}},
-        ["query"],
-    ),
-    _function(
-        "get_examples",
-        "The training documents most similar to this document, with their categories (ids and paths).",
-        {"k": {"type": "integer", "description": "number of examples, 1 to 5 (default 5)"}},
-        None,
-    ),
-    _function(
-        "submit",
-        "Submit the final categories of the document. Ends the task.",
-        {"labels": {"type": "array", "items": {"type": "string"}, "description": "category ids"}},
-        ["labels"],
-    ),
-]
-"""The tools, as in the paper's runs."""
-
-CALL_RE = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.S)
-PAGE = 50
-NAME_CHARS = 120
-FINAL_SCHEMA = {
-    "type": "object",
-    "properties": {"labels": {"type": "array", "items": {"type": "string"}, "maxItems": 30}},
-    "required": ["labels"],
-    "additionalProperties": False,
-}
+from shelver.taxonomy import ROOT, Taxonomy
 
 # =============================================================================
 # Config
@@ -118,17 +52,22 @@ FINAL_SCHEMA = {
 
 
 @dataclass(frozen=True, kw_only=True)
-class AgentConfig(RAGConfig):
+class AgentConfig(LLMEngineConfig, RetrievalConfig):
     """Settings of the agent."""
 
+    seed: int = RESEARCH_SEED
+    """Seed of the training texts shown when descriptions are written (13 in the research
+    scripts), of a held-out development set and of the engine."""
+    max_model_len: int = 16384
+    """The context length of the engine."""
     max_turns: int = 12
     """The most turns before the forced final answer."""
     turn_tokens: int = 400
     """The token budget of one turn."""
     gpu_memory_utilization: float = 0.85
     """The share of GPU memory vLLM may use."""
-    dev_max: int = 200
-    """The most development documents used for tuning."""
+    dev_max: int | None = 200
+    """The most development documents used for tuning; ``None`` uses all."""
     search_k: int = 10
     """Categories returned by a search."""
     agent_example_tokens: int = 200
@@ -140,21 +79,42 @@ class AgentConfig(RAGConfig):
 # =============================================================================
 
 
-class LLMAgent(LLMRetrievalTraversal):
-    """An LLM agent that browses the taxonomy and retrieves examples with tools (Qwen3 models)."""
+class LLMAgent(RetrievalIndex, LLMMethod):
+    """An LLM agent that browses the taxonomy and retrieves examples with tools (Qwen3 models).
+
+    Args:
+        taxonomy: The taxonomy.
+        config: An ``AgentConfig``.
+        backend: An engine to use instead of building one.
+        encoder: A dense encoder to use instead of loading bge-m3.
+        **kwargs: Runtime choices and settings, as for every ``Classifier``.
+
+    Raises:
+        ConfigError: For a model that is not a Qwen model.
+    """
 
     info = method_info("llm-agent")
     config_class: ClassVar[type[Config]] = AgentConfig
+    summary_fields: ClassVar[tuple[str, ...]] = ("model",)
     tunable: ClassVar[frozenset[str]] = frozenset({"dev_max", "max_turns"})
     config: AgentConfig
 
-    def __init__(self, taxonomy: Any, config: AgentConfig | None = None, **kwargs: Any):
-        super().__init__(taxonomy, config, **kwargs)
+    def __init__(
+        self,
+        taxonomy: Taxonomy,
+        config: AgentConfig | None = None,
+        *,
+        backend: LLMBackend | None = None,
+        encoder: Any = None,
+        **kwargs: Any,
+    ):
+        super().__init__(taxonomy, config, backend=backend, **kwargs)
         if self.config.resolved_model()[2] != "qwen":
             raise ConfigError(
                 "LLMAgent follows the tool format of the Qwen3 chat template; use a Qwen model."
             )
-        self._node_vectors: np.ndarray | None = None
+        self._init_index(encoder)
+        self._node_vectors = NodeVectors()
 
     # ---------- Tools ----------
 
@@ -170,10 +130,10 @@ class LLMAgent(LLMRetrievalTraversal):
         tail = f"\n({more} more; call get_children with offset {offset + PAGE})" if more > 0 else ""
         return "\n".join(lines) + tail if lines else "(no subcategories)"
 
-    def tool(self, state: dict[str, Any], name: str, args: dict[str, Any]) -> str | None:
+    def _tool(self, state: dict[str, Any], name: str, args: dict[str, Any]) -> str | None:
         """One tool call; ``None`` for a search, which is answered later in one batch."""
         tax = self.taxonomy
-        state["calls"][name] = state["calls"].get(name, 0) + 1
+        state["calls"][name] += 1
         if name == "get_children":
             n = str(args.get("node", ROOT))
             if n != ROOT and n not in tax:
@@ -202,14 +162,10 @@ class LLMAgent(LLMRetrievalTraversal):
                 k = min(5, max(1, int(args.get("k", 5) or 5)))
             except (TypeError, ValueError):
                 k = 5
-            tok = self.backend.tokenizer
             out = []
             for i, (j, sim) in enumerate(state["neighbours"][:k], 1):
-                text = self.train_texts[j]
-                ids = tok.encode(text, add_special_tokens=False)
-                if len(ids) > self.config.agent_example_tokens:
-                    text = tok.decode(ids[: self.config.agent_example_tokens]).strip() + " …"
-                paths = prompts.leaf_paths(tax, self.train_labels[j], with_ids=True)
+                text = self._example_text(j, self.config.agent_example_tokens)
+                paths = prompts.most_specific_paths(tax, self.train_labels[j], with_ids=True)
                 out.append(
                     f'Example {i} (similarity {sim:.2f}):\n"""\n{text}\n"""\nCategories: {paths}'
                 )
@@ -223,23 +179,22 @@ class LLMAgent(LLMRetrievalTraversal):
             state["invalid_ids"] += len(given) - len(ok)
             state["submitted"] = ok
             return "Submitted."
-        state["calls"]["unknown_tool"] = state["calls"].get("unknown_tool", 0) + 1
+        state["calls"]["unknown_tool"] += 1
         return f"Unknown tool: {name}"
 
-    def search(self, queries: Sequence[str]) -> list[list[str]]:
+    def _search(self, queries: Sequence[str]) -> list[list[str]]:
         """The ``search_k`` nodes whose paths are most similar to each query."""
         if not queries:
             return []
         nodes = list(self.taxonomy.nodes)
-        if self._node_vectors is None or len(self._node_vectors) != len(nodes):
-            self._node_vectors = self.encoder.encode([self.taxonomy.path_text(n) for n in nodes])
-        sims = self.encoder.encode(list(queries)) @ self._node_vectors.T
+        matrix = self._node_vectors.matrix(self.taxonomy, self.encoder)
+        sims = self.encoder.encode(list(queries)) @ matrix.T
         k = min(self.config.search_k, len(nodes))
         return [[nodes[j] for j in np.argsort(-row, kind="stable")[:k]] for row in sims]
 
     # ---------- Conversation ----------
 
-    def start(self, key: str, text: str, neighbours: list[tuple[int, float]]) -> dict[str, Any]:
+    def _start(self, key: str, text: str, neighbours: list[tuple[int, float]]) -> dict[str, Any]:
         """The state of a new conversation about one document."""
         messages = [
             {"role": "system", "content": AGENT_SYSTEM.format(turns=self.config.max_turns)},
@@ -259,7 +214,7 @@ class LLMAgent(LLMRetrievalTraversal):
             "done": False,
             "forced": False,
             "submitted": None,
-            "calls": {},
+            "calls": Counter(),
             "invalid_ids": 0,
             "bad_calls": 0,
             "nudges": 0,
@@ -267,14 +222,15 @@ class LLMAgent(LLMRetrievalTraversal):
             "pending": None,
         }
 
-    def run(self, docs: dict[str, str]) -> dict[str, list[str]]:
+    def _run(
+        self, docs: dict[str, str], neighbours: dict[str, list[tuple[int, float]]]
+    ) -> dict[str, list[str]]:
         """The submitted nodes of every document."""
-        nb = self.neighbours(list(docs), list(docs.values()))
         out: dict[str, list[str]] = {}
         keys = list(docs)
         block = self.config.doc_block
         for b in range(0, len(keys), block):
-            states = [self.start(k, docs[k], nb[k]) for k in keys[b : b + block]]
+            states = [self._start(k, docs[k], neighbours[k]) for k in keys[b : b + block]]
             self._block(states)
             out.update({s["doc"]: s["submitted"] or [] for s in states})
         return out
@@ -289,7 +245,10 @@ class LLMAgent(LLMRetrievalTraversal):
             final: list[dict[str, Any]] = []
             for s in active:
                 n_tok = len(tok.encode(s["prompt"], add_special_tokens=False))
-                over = s["turns"] >= c.max_turns or n_tok + c.turn_tokens + 200 > c.max_model_len
+                over = (
+                    s["turns"] >= c.max_turns
+                    or n_tok + c.turn_tokens + TURN_MARGIN > c.max_model_len
+                )
                 (final if over else normal).append(s)
             for s in final:
                 s["prompt"] = _force(s["prompt"])
@@ -299,7 +258,7 @@ class LLMAgent(LLMRetrievalTraversal):
                 else []
             )
             outs += (
-                self.backend.complete([s["prompt"] for s in final], 300, FINAL_SCHEMA)
+                self.backend.complete([s["prompt"] for s in final], FINAL_TOKENS, FINAL_SCHEMA)
                 if final
                 else []
             )
@@ -317,7 +276,7 @@ class LLMAgent(LLMRetrievalTraversal):
                     except (ValueError, AttributeError):
                         labels, s["bad_calls"] = [], s["bad_calls"] + 1
                     if s["submitted"] is None:
-                        self.tool(s, "submit", {"labels": labels})
+                        self._tool(s, "submit", {"labels": labels})
                     continue
                 calls = CALL_RE.findall(text)
                 s["prompt"] += text + "<|im_end|>\n"
@@ -339,15 +298,16 @@ class LLMAgent(LLMRetrievalTraversal):
                         responses.append("Invalid tool call (not JSON).")
                         continue
                     args = args if isinstance(args, dict) else {}
-                    r = self.tool(s, str(name), args)
+                    r = self._tool(s, str(name), args)
                     if r is None:
-                        searches.append((s, len(responses), str(args.get("query", ""))[:200]))
+                        query = str(args.get("query", ""))[:MAX_QUERY_CHARS]
+                        searches.append((s, len(responses), query))
                     responses.append(r)
                 s["pending"] = responses
                 if s["submitted"] is not None:
                     s["done"] = True
             if searches:
-                for (s, k, q), nodes in zip(searches, self.search([q for _, _, q in searches])):
+                for (s, k, q), nodes in zip(searches, self._search([q for _, _, q in searches])):
                     lines = "\n".join(
                         f"{n}: {prompts.option_text(self.taxonomy, n)}" for n in nodes
                     )
@@ -373,29 +333,32 @@ class LLMAgent(LLMRetrievalTraversal):
             self.config.max_model_len
             - used
             - len(tok.encode(FORCE_TEXT, add_special_tokens=False))
-            - 360
+            - FORCE_MARGIN
         )
         ids = tok.encode(block, add_special_tokens=False)
         if len(ids) <= room:
             return block
         tail = " ... [cut: context limit]\n</tool_response><|im_end|>\n<|im_start|>assistant\n"
         keep = max(0, room - len(tok.encode(tail, add_special_tokens=False)))
-        return tok.decode(ids[:keep]) + tail
+        return str(tok.decode(ids[:keep])) + tail
 
     # ---------- Hooks ----------
 
-    def _tune(self, dev: Corpus) -> dict[str, Any]:
-        dev = dev[: self.config.dev_max]
-        scores = self._score(dev, top=200)
-        preds = {i: list(s.items()) for i, s in zip(dev.ids, scores)}
-        gold = {d.id: set(d.labels) for d in dev if isinstance(d, LabelledDocument)}
-        threshold, hf1 = best_threshold(preds, gold, self.taxonomy.parent_map())
-        return {"threshold": threshold, "dev_hf1": hf1}
+    def _train(self, train: Corpus, dev: Corpus | None, callbacks: Sequence[Any]) -> None:
+        self._index(train)
 
     def _score(self, corpus: Corpus, *, top: int) -> list[dict[str, float]]:
-        docs = LLMRetrievalTraversal.truncate(self, dict(zip(corpus.ids, corpus.texts)))
-        submitted = self.run(docs)
+        neighbours = self._neighbours(corpus.ids, corpus.texts)
+        submitted = self._run(self._truncate(dict(zip(corpus.ids, corpus.texts))), neighbours)
         return [dict.fromkeys(self.taxonomy.close(submitted.get(i, [])), 1.0) for i in corpus.ids]
+
+    def _save_state(self, folder: Path) -> None:
+        self._save_index(folder)
+        self._node_vectors.save(folder)
+
+    def _load_state(self, folder: Path) -> None:
+        self._load_index(folder)
+        self._node_vectors = NodeVectors.load(folder)
 
 
 def _force(prompt: str) -> str:

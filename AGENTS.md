@@ -16,7 +16,7 @@ do not shorten it. Run the tests after each structural change.
 - isort with `known-first-party = ["shelver", "shelver_gui"]`; per-file ignores: `tests/*` relaxes
   `B, SIM`; `src/**/__init__.py` allows `F401` re-exports.
 - Ruff is pinned to the version of CI and pre-commit (0.15.1).
-- Mypy with `check_untyped_defs`; `poe typecheck` must pass.
+- Mypy in strict mode; `poe typecheck` must pass.
 - Poe tasks `lint`, `format`, `format-check`, `typecheck` and `test` run over `src/` and `tests/`.
 
 ## File Layout

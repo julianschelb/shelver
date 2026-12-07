@@ -29,9 +29,17 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from shelver.evaluation.thresholds import THRESHOLDS
+from shelver.taxonomy.validation import ROOT
 
-ROOT = "ROOT"
+THRESHOLDS: tuple[float, ...] = tuple(
+    sorted(
+        set(
+            [round(0.01 * i, 2) for i in range(1, 100)]
+            + [1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 3e-3, 5e-3, 7e-3]
+        )
+    )
+)
+"""The threshold grid of the research evaluator, in ascending order."""
 
 Scores = Mapping[str, Sequence[tuple[str, float]]]
 Gold = Mapping[str, set[str]]

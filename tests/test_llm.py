@@ -41,9 +41,9 @@ class TestPrompts:
         cut = prompts.option_text(taxonomy, "SMN", limit=25)
         assert cut.endswith("> Number theory") and len(cut) <= 25
 
-    def test_leaf_paths(self, taxonomy):
+    def test_most_specific_paths(self, taxonomy):
         assert (
-            prompts.leaf_paths(taxonomy, ["S", "SM", "SMN", "A"])
+            prompts.most_specific_paths(taxonomy, ["S", "SM", "SMN", "A"])
             == "Arts; Science > Mathematics > Number theory"
         )
 
@@ -120,8 +120,8 @@ class TestRetrieval:
 
     def test_snippets_are_seeded(self, data):
         model = self.model(data)
-        assert model.snippets(data.train) == model.snippets(data.train)
-        assert len(model.snippets(data.train)["S"]) == 3
+        assert model._snippets(data.train) == model._snippets(data.train)
+        assert len(model._snippets(data.train)["S"]) == 3
 
     def test_save_and_load(self, data, tmp_path):
         model = self.model(data).fit(data.train, dev=data.dev)
@@ -150,12 +150,12 @@ class TestAgent:
 
     def test_tools(self, data):
         agent = LLMAgent(data.taxonomy, backend=FakeLLM(), encoder=FakeEncoder())
-        state = {"calls": {}, "invalid_ids": 0, "neighbours": [], "submitted": None}
-        assert agent.tool(state, "get_children", {"node": "S"}).startswith(
+        state = agent._start("d", "text", [])
+        assert agent._tool(state, "get_children", {"node": "S"}).startswith(
             "Subcategories of S (Science)"
         )
-        assert agent.tool(state, "get_node", {"node": "XX"}) == "Unknown category id: XX"
-        assert agent.tool(state, "submit", {"labels": ["SM", "nope"]}) == "Submitted."
+        assert agent._tool(state, "get_node", {"node": "XX"}) == "Unknown category id: XX"
+        assert agent._tool(state, "submit", {"labels": ["SM", "nope"]}) == "Submitted."
         assert state["submitted"] == ["SM"] and state["invalid_ids"] == 2
 
     def test_needs_qwen(self, taxonomy):

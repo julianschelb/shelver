@@ -32,21 +32,18 @@ class HiLL(ExternalMethod):
     """HiLL in its own environment (``shelver external setup hill``)."""
 
     info = method_info("hill")
-    method = "hill"
 
 
 class Radar(ExternalMethod):
     """RADAr in its own environment (``shelver external setup radar``)."""
 
     info = method_info("radar")
-    method = "radar"
 
 
 class UniDEC(ExternalMethod):
     """UniDEC in its own environment (``shelver external setup unidec``)."""
 
     info = method_info("unidec")
-    method = "unidec"
     default_options: ClassVar[tuple[str, ...]] = ("cl_start=999",)
 
 
@@ -58,17 +55,21 @@ class MatchXMLConfig(ExternalConfig):
     """``"taxonomy"``: the taxonomy as the label tree; ``"learned"``: a tree learned by clustering."""
 
     def validate(self) -> None:
+        """Check the label tree."""
+        super().validate()
         if self.tree not in ("taxonomy", "learned"):
-            raise ConfigError("MatchXMLConfig: tree must be taxonomy or learned.")
+            raise ConfigError(
+                f"MatchXMLConfig: tree must be 'taxonomy' or 'learned', not {self.tree!r}."
+            )
 
 
 class MatchXML(ExternalMethod):
     """MatchXML in its own environment (``shelver external setup matchxml``)."""
 
     info = method_info("matchxml")
-    method = "matchxml"
     config_class: ClassVar[type[Config]] = MatchXMLConfig
     config: MatchXMLConfig
 
     def driver_options(self) -> tuple[str, ...]:
+        """The tree of the config, then the options of every method."""
         return (f"tree={self.config.tree}", *super().driver_options())

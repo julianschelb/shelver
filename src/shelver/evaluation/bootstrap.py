@@ -36,20 +36,31 @@ def band_counts(
         An array of shape (documents, bands + 1, 3); the last band is all pairs (the hF1 counts).
         Without training counts only the last band is filled.
     """
-    out = np.zeros((len(documents), len(BANDS) + 1, 3))
+    n_bands = len(BANDS) + 1
+    out = np.zeros((len(documents), n_bands, 3))
+    band: dict[str, int] = {}  # node to band index, computed once per node
+
+    def band_index(node: str) -> int | None:
+        if counts is None:
+            return None
+        b = band.get(node)
+        if b is None:
+            b = band[node] = band_of(counts.get(node, 0))
+        return b
+
     for d, (predicted, gold) in enumerate(documents):
+        row = [[0, 0, 0] for _ in range(n_bands)]
         for node in predicted:
-            b = band_of(counts.get(node, 0)) if counts is not None else None
             hit = node in gold
-            out[d, -1, 1] += 1
-            out[d, -1, 0] += hit
-            if b is not None:
-                out[d, b, 1] += 1
-                out[d, b, 0] += hit
+            for b in (-1, band_index(node)):
+                if b is not None:
+                    row[b][0] += hit
+                    row[b][1] += 1
         for node in gold:
-            out[d, -1, 2] += 1
-            if counts is not None:
-                out[d, band_of(counts.get(node, 0)), 2] += 1
+            for b in (-1, band_index(node)):
+                if b is not None:
+                    row[b][2] += 1
+        out[d] = row
     return out
 
 

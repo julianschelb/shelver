@@ -13,6 +13,7 @@ is built from.
 """
 
 from shelver.taxonomy.readers import TSV_HEADER
-from shelver.taxonomy.tree import ROOT, Node, Taxonomy
+from shelver.taxonomy.tree import Node, Taxonomy
+from shelver.taxonomy.validation import ROOT
 
 __all__ = ["ROOT", "TSV_HEADER", "Node", "Taxonomy"]

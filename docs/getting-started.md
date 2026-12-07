@@ -72,10 +72,29 @@ baseline = shelver.LabelPrior(data.taxonomy).fit(data.train, dev=data.dev)
 print(report.compare(shelver.evaluate(baseline, data.test)))   # paired bootstrap, 95% intervals
 ```
 
+## Where a Model Runs
+
+Four keywords of every method choose how a model runs. They do not change what it learns, so they
+are not saved with it, and `load` takes them again.
+
+| Keyword | Default | Meaning |
+|---|---|---|
+| `device` | `"auto"` | `"cpu"`, `"cuda"`, `"cuda:1"` or `"mps"`; `"auto"` takes the GPU if there is one. |
+| `precision` | `"auto"` | `"bf16"`, `"fp16"` or `"fp32"`; `"auto"` keeps each model's precision of the paper's runs on a GPU and fp32 elsewhere. |
+| `inference_batch_size` | `"auto"` | Documents per batch when scoring. |
+| `progress` | `True` | Show progress bars. |
+
+```python
+model = HierarchicalGLiClass(data.taxonomy, device="cuda:1", inference_batch_size=64)
+model = shelver.load("my-model/", device="cpu")
+```
+
+`batch_size`, where a method has it, is the training batch and part of the settings.
+
 ## Save and Load
 
 ```python
-model.save("my-model/")
+model.save("my-model/")      # a new folder, or the folder of a saved model to replace it
 model = shelver.load("my-model/")
 model.taxonomy.add_node("SPC", parent="SP", name="Cosmology")   # scored without retraining
 ```

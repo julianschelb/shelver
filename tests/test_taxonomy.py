@@ -15,7 +15,7 @@ def write(tmp_path, text):
 class TestConstruction:
     def test_reads_the_example(self, taxonomy):
         assert len(taxonomy) == 15
-        assert taxonomy.levels == {1: 2, 2: 5, 3: 8}
+        assert taxonomy.nodes_per_level == {1: 2, 2: 5, 3: 8}
         assert taxonomy.depth == 3
         assert repr(taxonomy) == "Taxonomy(15 nodes, 3 levels: 2 / 5 / 8)"
 

@@ -31,7 +31,7 @@ from shelver.corpus.readers import (
 )
 from shelver.corpus.validation import check_labels
 from shelver.documents import Document, LabelledDocument
-from shelver.errors import CorpusError, LabelError, did_you_mean
+from shelver.errors import CorpusError, LabelError, UnknownDocumentError, did_you_mean
 from shelver.io import write_jsonl
 from shelver.taxonomy import Taxonomy
 
@@ -202,7 +202,9 @@ class Corpus(Sequence[Document]):
             return self._derive(self._docs[key])
         if isinstance(key, str):
             if key not in self._index:
-                raise KeyError(f"no document with id {key!r}.{did_you_mean(key, self._index)}")
+                raise UnknownDocumentError(
+                    f"no document with id {key!r}.{did_you_mean(key, self._index)}"
+                )
             return self._docs[self._index[key]]
         return self._docs[key]
 
@@ -245,6 +247,15 @@ class Corpus(Sequence[Document]):
         """
         self._require_labels("labels")
         return tuple(d.labels for d in self._docs if isinstance(d, LabelledDocument))
+
+    def gold(self) -> dict[str, frozenset[str]]:
+        """The label set of every document, by id, in order: the gold standard of an evaluation.
+
+        Raises:
+            LabelError: If a document has no labels.
+        """
+        self._require_labels("gold")
+        return {d.id: d.labels for d in self._docs if isinstance(d, LabelledDocument)}
 
     def label_counts(self) -> Counter[str]:
         """The number of documents per node; these are the training documents of a node."""
@@ -335,8 +346,7 @@ class Corpus(Sequence[Document]):
             out["nodes_seen"] = len(seen)
             if self._taxonomy is not None:
                 tax = self._taxonomy
-                parents = [{tax.parent(n) for n in ls} for ls in labels]
-                paths = [sum(1 for n in ls if n not in ps) for ls, ps in zip(labels, parents)]
+                paths = [len(tax.most_specific(ls)) for ls in labels]
                 out["paths_per_document"] = round(sum(paths) / len(paths), 2)
                 out["single_path"] = max(paths, default=0) <= 1
                 out["nodes"] = len(tax)

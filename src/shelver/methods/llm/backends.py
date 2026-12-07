@@ -1,5 +1,6 @@
 # methods/llm/backends.py
-"""The engines that run the LLM: vLLM as in the paper, and transformers for small models and the CPU.
+"""The engines that run the LLM: vLLM as in the paper, and transformers for small models and the CPU
+(``transformers_backend.py``).
 
 A backend has three calls:
 
@@ -17,15 +18,55 @@ same masked log-softmax with xgrammar. Ports of ``VLLMEngine`` and ``HFEngine`` 
 
 from __future__ import annotations
 
-import copy
+import importlib.util
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Protocol, TypedDict
 
 from shelver.utils.extras import require
 
 Request = tuple[list[dict[str, str]], str, int]
 """(chat messages, answer regex, token budget)."""
+
+
+class Generation(TypedDict):
+    """The answer to one request of ``generate``."""
+
+    token_strs: list[str]
+    """What every generated token adds to the text."""
+    token_probs: list[float]
+    """The probability of every generated token under the grammar."""
+    text: str
+    prompt_tokens: int
+    generated_tokens: int
+
+
+class Completion(TypedDict):
+    """The answer to one prompt of ``complete``."""
+
+    text: str
+    prompt_tokens: int
+    generated_tokens: int
+
+
+class LLMBackend(Protocol):
+    """What the LLM methods need from an engine; ``VLLMBackend`` and ``TransformersBackend`` are
+    two, and tests pass a fake one."""
+
+    tokenizer: Any
+    chat_kwargs: dict[str, Any]
+
+    def generate(self, requests: Sequence[Request]) -> list[Generation]:
+        """Answers to chat prompts under their regular expressions, with token probabilities."""
+
+    def chat(self, messages: Sequence[list[dict[str, str]]], max_tokens: int) -> list[str]:
+        """Free answers to chat prompts."""
+
+    def complete(
+        self, prompts: Sequence[str], max_tokens: int, json_schema: dict[str, Any] | None = None
+    ) -> list[Completion]:
+        """Continuations of raw prompts, optionally under a JSON schema."""
+
 
 # =============================================================================
 # vLLM
@@ -39,6 +80,7 @@ class VLLMBackend:
         model: A Hub id or a local folder.
         revision: The revision.
         family: ``"qwen"`` (thinking switched off) or ``"mistral"`` (Mistral format).
+        precision: ``"bf16"`` (the paper's runs), ``"fp16"`` or ``"fp32"``.
         max_model_len: The context length.
         gpu_memory_utilization: The share of GPU memory vLLM may use.
         tensor_parallel: GPUs per model.
@@ -51,6 +93,7 @@ class VLLMBackend:
         revision: str | None = None,
         *,
         family: str = "qwen",
+        precision: str = "bf16",
         max_model_len: int = 8192,
         gpu_memory_utilization: float = 0.9,
         tensor_parallel: int = 1,
@@ -60,7 +103,7 @@ class VLLMBackend:
         kwargs: dict[str, Any] = dict(
             model=model,
             revision=revision,
-            dtype="bfloat16",
+            dtype={"bf16": "bfloat16", "fp16": "float16", "fp32": "float32"}[precision],
             tensor_parallel_size=tensor_parallel,
             enable_prefix_caching=True,
             max_model_len=max_model_len,
@@ -74,7 +117,9 @@ class VLLMBackend:
         self.tokenizer = self.llm.get_tokenizer()
         self.chat_kwargs = {"enable_thinking": False} if family == "qwen" else {}
 
-    def _structured(self, regex: str | None = None, schema: dict | None = None) -> dict[str, Any]:
+    def _structured(
+        self, regex: str | None = None, schema: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         try:
             from vllm.sampling_params import StructuredOutputsParams
 
@@ -92,7 +137,8 @@ class VLLMBackend:
                 else GuidedDecodingParams(json=schema)
             }
 
-    def generate(self, requests: Sequence[Request]) -> list[dict[str, Any]]:
+    def generate(self, requests: Sequence[Request]) -> list[Generation]:
+        """Answers to chat prompts under their regular expressions, with token probabilities."""
         from vllm import SamplingParams
 
         params = [
@@ -102,7 +148,7 @@ class VLLMBackend:
         kw = {"chat_template_kwargs": self.chat_kwargs} if self.chat_kwargs else {}
         outs = self.llm.chat([m for m, _, _ in requests], params, use_tqdm=False, **kw)
         eos = getattr(self.tokenizer, "eos_token_id", None)
-        results = []
+        results: list[Generation] = []
         for o in outs:
             c = o.outputs[0]
             strs, probs = [], []
@@ -120,6 +166,9 @@ class VLLMBackend:
                 strs.append(s)
                 probs.append(math.exp(entry.logprob) if entry is not None else 1.0)
             if "".join(strs) != c.text:
+                # Token strings that do not add up to the text (merged or special tokens) are
+                # blanked where they do not occur in it, so that the parser never reads a label
+                # the model did not write.
                 strs = [s if s and c.text.find(s) >= 0 else "" for s in strs]
             results.append(
                 {
@@ -133,6 +182,7 @@ class VLLMBackend:
         return results
 
     def chat(self, messages: Sequence[list[dict[str, str]]], max_tokens: int) -> list[str]:
+        """Free answers to chat prompts."""
         from vllm import SamplingParams
 
         kw = {"chat_template_kwargs": self.chat_kwargs} if self.chat_kwargs else {}
@@ -145,8 +195,9 @@ class VLLMBackend:
         return [o.outputs[0].text for o in outs]
 
     def complete(
-        self, prompts: Sequence[str], max_tokens: int, json_schema: dict | None = None
-    ) -> list[dict[str, Any]]:
+        self, prompts: Sequence[str], max_tokens: int, json_schema: dict[str, Any] | None = None
+    ) -> list[Completion]:
+        """Continuations of raw prompts, optionally under a JSON schema."""
         from vllm import SamplingParams
 
         extra = self._structured(schema=json_schema) if json_schema else {}
@@ -164,177 +215,29 @@ class VLLMBackend:
         ]
 
 
-# =============================================================================
-# transformers
-# =============================================================================
-
-
-class TransformersBackend:
-    """transformers with greedy decoding under xgrammar; for small models and the CPU.
-
-    The key-value cache of the previous prompt is reused up to the common prefix, so the prompts of
-    one document share their document part.
-
-    Args:
-        model: A Hub id or a local folder.
-        revision: The revision.
-        family: ``"qwen"`` switches thinking off in the chat template.
-        device: ``"cpu"`` or ``"cuda"``.
-    """
-
-    def __init__(
-        self, model: str, revision: str | None = None, *, family: str = "qwen", device: str = "cpu"
-    ):
-        import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-
-        self.xgr = require(
-            "xgrammar", extra="llm", method="The transformers backend of the LLM methods"
-        )
-        self.torch = torch
-        self.device = torch.device(device)
-        self.tokenizer: Any = AutoTokenizer.from_pretrained(model, revision=revision)
-        dtype = torch.float32 if self.device.type == "cpu" else torch.bfloat16
-        loaded: Any = AutoModelForCausalLM.from_pretrained(model, revision=revision, dtype=dtype)
-        self.model: Any = loaded.to(self.device).eval()
-        gen = self.model.generation_config
-        eos = gen.eos_token_id if isinstance(gen.eos_token_id, list) else [gen.eos_token_id]
-        self.eos = {e for e in eos if e is not None} | ({self.tokenizer.eos_token_id} - {None})
-        vocab = self.model.get_output_embeddings().weight.shape[0]
-        self.info = self.xgr.TokenizerInfo.from_huggingface(
-            self.tokenizer, vocab_size=vocab, stop_token_ids=sorted(self.eos)
-        )
-        self.compiler = self.xgr.GrammarCompiler(self.info)
-        self.grammars: dict[str, Any] = {}
-        self.chat_kwargs = {"enable_thinking": False} if family == "qwen" else {}
-        self.prev: tuple[list[int], Any] | None = None
-
-    def _ids(self, messages: list[dict[str, str]]) -> list[int]:
-        ids = self.tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=True, **self.chat_kwargs
-        )
-        if hasattr(ids, "keys"):
-            ids = ids["input_ids"]
-        return list(ids)
-
-    def _grammar(self, regex: str | None, schema: dict | None) -> Any:
-        import json
-
-        key = regex if regex is not None else json.dumps(schema, sort_keys=True)
-        if key not in self.grammars:
-            self.grammars[key] = (
-                self.compiler.compile_regex(regex)
-                if regex is not None
-                else self.compiler.compile_json_schema(json.dumps(schema))
-            )
-        return self.grammars[key]
-
-    def _decode(self, ids: list[int], max_tokens: int, grammar: Any | None) -> dict[str, Any]:
-        torch, xgr = self.torch, self.xgr
-        matcher = xgr.GrammarMatcher(grammar) if grammar is not None else None
-        bitmask = (
-            xgr.allocate_token_bitmask(1, self.info.vocab_size) if grammar is not None else None
-        )
-        past, cached = None, 0
-        if self.prev is not None:
-            prev_ids, prev_cache = self.prev
-            lcp = 0
-            for a, b in zip(prev_ids, ids):
-                if a != b:
-                    break
-                lcp += 1
-            lcp = min(lcp, len(ids) - 1)
-            if lcp > 0:
-                past = copy.deepcopy(prev_cache)
-                surplus = past.get_seq_length() - lcp
-                if surplus > 0:
-                    past.crop(-surplus)  # transformers 5 accepts only negative values
-                cached = lcp
-        strs: list[str] = []
-        probs: list[float] = []
-        generated = 0
-        answer: list[int] = []
-        decoded = ""
-        with torch.no_grad():
-            out = self.model(
-                input_ids=torch.tensor([ids[cached:]], device=self.device),
-                past_key_values=past,
-                use_cache=True,
-            )
-            past = out.past_key_values
-            self.prev = (list(ids), copy.deepcopy(past))
-            for _ in range(max_tokens):
-                logits = out.logits[0, -1].float().unsqueeze(0)
-                if matcher is not None and bitmask is not None:
-                    matcher.fill_next_token_bitmask(bitmask)
-                    xgr.apply_token_bitmask_inplace(logits, bitmask.to(logits.device))
-                logp = torch.log_softmax(logits[0], dim=-1)
-                t = int(torch.argmax(logp))
-                generated += 1
-                probs.append(math.exp(float(logp[t])))
-                if t in self.eos:
-                    strs.append("")
-                else:
-                    # A token's text is what it adds to the decoded answer; decoding tokens one by one
-                    # loses the leading spaces of SentencePiece tokenizers.
-                    answer.append(t)
-                    text = self.tokenizer.decode(answer, skip_special_tokens=True)
-                    strs.append(text[len(decoded) :])
-                    decoded = text
-                if matcher is not None:
-                    matcher.accept_token(t)
-                if t in self.eos or (matcher is not None and matcher.is_terminated()):
-                    break
-                out = self.model(
-                    input_ids=torch.tensor([[t]], device=self.device),
-                    past_key_values=past,
-                    use_cache=True,
-                )
-                past = out.past_key_values
-        return {
-            "token_strs": strs,
-            "token_probs": probs,
-            "text": "".join(strs),
-            "prompt_tokens": len(ids),
-            "generated_tokens": generated,
-        }
-
-    def generate(self, requests: Sequence[Request]) -> list[dict[str, Any]]:
-        return [self._decode(self._ids(m), mt, self._grammar(rx, None)) for m, rx, mt in requests]
-
-    def chat(self, messages: Sequence[list[dict[str, str]]], max_tokens: int) -> list[str]:
-        return [self._decode(self._ids(m), max_tokens, None)["text"] for m in messages]
-
-    def complete(
-        self, prompts: Sequence[str], max_tokens: int, json_schema: dict | None = None
-    ) -> list[dict[str, Any]]:
-        out = []
-        for prompt in prompts:
-            ids = self.tokenizer(prompt, add_special_tokens=False)["input_ids"]
-            res = self._decode(
-                list(ids), max_tokens, self._grammar(None, json_schema) if json_schema else None
-            )
-            out.append(
-                {
-                    "text": res["text"],
-                    "prompt_tokens": res["prompt_tokens"],
-                    "generated_tokens": res["generated_tokens"],
-                }
-            )
-        return out
-
-
 def make_backend(
-    kind: str, model: str, revision: str | None, *, family: str, device: str, **vllm_kwargs: Any
-) -> Any:
-    """The backend of a config: ``"vllm"``, ``"transformers"``, or ``"auto"`` (vLLM on a GPU when installed)."""
+    kind: str,
+    model: str,
+    revision: str | None,
+    *,
+    family: str,
+    device: str,
+    precision: str = "auto",
+    **vllm_kwargs: Any,
+) -> LLMBackend:
+    """The backend of a config: ``"vllm"``, ``"transformers"``, or ``"auto"`` (vLLM on a GPU when
+    installed)."""
     if kind == "auto":
-        try:
-            import vllm  # noqa: F401
-
-            kind = "vllm" if device.startswith("cuda") else "transformers"
-        except ImportError:
-            kind = "transformers"
+        on_gpu = device.startswith("cuda")
+        kind = "vllm" if on_gpu and importlib.util.find_spec("vllm") is not None else "transformers"
     if kind == "vllm":
-        return VLLMBackend(model, revision, family=family, **vllm_kwargs)
-    return TransformersBackend(model, revision, family=family, device=device)
+        return VLLMBackend(
+            model,
+            revision,
+            family=family,
+            precision="bf16" if precision == "auto" else precision,
+            **vllm_kwargs,
+        )
+    from shelver.methods.llm.transformers_backend import TransformersBackend
+
+    return TransformersBackend(model, revision, family=family, device=device, precision=precision)

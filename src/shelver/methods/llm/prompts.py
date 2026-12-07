@@ -72,9 +72,15 @@ def option_text(taxonomy: Taxonomy, node: str, limit: int = 300) -> str:
     return pre[: limit - len(own) - 4] + "… > " + own
 
 
+OPTION_OVERHEAD = 5
+"""Characters of an option besides its text: the number, the full stop, the space and the line
+break."""
+
+
 def labels_for(m: int) -> tuple[list[str], str]:
-    """Fixed-width numbers 1 to m and the none-number of zeros: width 1 up to 9 options, else 2."""
-    width = 1 if m <= 9 else 2
+    """Fixed-width numbers 1 to m and the none-number of zeros, so that no number is a prefix of
+    another: width 1 up to 9 options, 2 up to 99, as in the research code, and so on."""
+    width = len(str(m))
     return [str(i).zfill(width) for i in range(1, m + 1)], "0" * width
 
 
@@ -186,24 +192,24 @@ def option_line(
     return text + (": " + desc if desc else "")
 
 
-def leaf_paths(
+def most_specific_paths(
     taxonomy: Taxonomy,
     labels: Iterable[str],
     limit_each: int = 150,
     max_paths: int = 10,
     with_ids: bool = False,
 ) -> str:
-    """The most specific labels of a document as paths, such as 'Fiction > Mystery; Nonfiction > History'."""
+    """The most specific labels of a document as paths, such as
+    'Fiction > Mystery; Nonfiction > History'."""
     closed = taxonomy.close(n for n in labels if n in taxonomy)
-    inner = {taxonomy.parent(n) for n in closed}
-    leaves = sorted((n for n in closed if n not in inner), key=taxonomy.path_text)
+    deepest = sorted(taxonomy.most_specific(closed), key=taxonomy.path_text)
     items = [
         f"{n}: {option_text(taxonomy, n, limit_each)}"
         if with_ids
         else option_text(taxonomy, n, limit_each)
-        for n in leaves[:max_paths]
+        for n in deepest[:max_paths]
     ]
-    more = len(leaves) - max_paths
+    more = len(deepest) - max_paths
     return "; ".join(items) + (f"; and {more} more" if more > 0 else "")
 
 

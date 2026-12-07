@@ -1,5 +1,5 @@
 # cli.py
-"""The command-line tool: ``shelver methods``, ``train``, ``predict`` and ``evaluate``.
+"""The command-line tool: ``shelver methods``, ``train``, ``predict``, ``evaluate`` and ``external``.
 
 Examples:
     ```bash
@@ -9,6 +9,7 @@ Examples:
     shelver evaluate prior/ my-data/test.jsonl
     shelver evaluate predictions.jsonl.gz test.jsonl --taxonomy taxonomy.tsv \\
         --dev-predictions predictions_dev.jsonl.gz --dev-gold dev.jsonl
+    shelver external setup hill
     ```
 """
 
@@ -23,6 +24,13 @@ from pathlib import Path
 from typing import Any
 
 from shelver.errors import ShelverError
+from shelver.methods.external.environments import SPECS
+from shelver.predictions import TOP_NODES
+
+
+class UsageError(ShelverError, ValueError):
+    """A command line that misses an argument or combines arguments that do not fit."""
+
 
 # =============================================================================
 # Commands
@@ -49,7 +57,7 @@ def _train(args: argparse.Namespace) -> int:
     if args.taxonomy:
         taxonomy = Taxonomy.from_tsv(args.taxonomy)
     if taxonomy is None:
-        raise ShelverError("give the taxonomy: --data FOLDER or --taxonomy taxonomy.tsv.")
+        raise UsageError("give the taxonomy: --data FOLDER or --taxonomy taxonomy.tsv.")
     if args.train:
         train = Corpus.from_jsonl(args.train, taxonomy=taxonomy)
     if args.dev:
@@ -96,13 +104,13 @@ def _evaluate(args: argparse.Namespace) -> int:
             Path(args.taxonomy) if args.taxonomy else Path(args.gold).parent / "taxonomy.tsv"
         )
         if not taxonomy_file.exists():
-            raise ShelverError(f"no taxonomy at {taxonomy_file}; pass --taxonomy taxonomy.tsv.")
+            raise UsageError(f"no taxonomy at {taxonomy_file}; pass --taxonomy taxonomy.tsv.")
         taxonomy = Taxonomy.from_tsv(taxonomy_file)
         predictions = Predictions.read_jsonl(source, taxonomy)
         threshold = args.threshold
         if threshold is None:
             if not (args.dev_predictions and args.dev_gold):
-                raise ShelverError(
+                raise UsageError(
                     "a prediction file needs a threshold: pass --threshold, or --dev-predictions "
                     "and --dev-gold to tune one on the development set (the paper's protocol)."
                 )
@@ -163,7 +171,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("input", help="documents (JSONL with id and text)")
     p.add_argument("--out", required=True, help="the prediction file, such as predictions.jsonl.gz")
     p.add_argument("--threshold", type=float, help="a threshold instead of the model's")
-    p.add_argument("--top", type=int, default=200, help="nodes kept per document")
+    p.add_argument("--top", type=int, default=TOP_NODES, help="nodes kept per document")
     p.add_argument("--device", default="auto")
     p.set_defaults(func=_predict)
 
@@ -181,7 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("external", help="environments of the out-of-process methods")
     p.add_argument("action", choices=["setup", "register", "status"])
-    p.add_argument("method", nargs="?", choices=["hill", "radar", "unidec", "matchxml"])
+    p.add_argument("method", nargs="?", choices=sorted(SPECS))
     p.add_argument(
         "--code-dir", help="register: a checkout of the original code at the pinned commit"
     )
@@ -201,10 +209,10 @@ def _external(args: argparse.Namespace) -> int:
             print(f"{name:10}{state}")
         return 0
     if not args.method:
-        raise ShelverError("name the method: shelver external setup hill")
+        raise UsageError(f"name the method: shelver external {args.action} hill")
     if args.action == "register":
         if not (args.code_dir and args.python):
-            raise ShelverError("register needs --code-dir and --python.")
+            raise UsageError("register needs --code-dir and --python.")
         env = environment.register(args.method, args.code_dir, args.python)
     else:
         print(f"setting up {args.method}: cloning, patching and installing (this takes a while)")
@@ -215,7 +223,7 @@ def _external(args: argparse.Namespace) -> int:
 
 def _setting(text: str) -> tuple[str, Any]:
     if "=" not in text:
-        raise ShelverError(f"--set takes NAME=VALUE, not {text!r}.")
+        raise UsageError(f"--set takes NAME=VALUE, not {text!r}.")
     name, raw = text.split("=", 1)
     try:
         value = json.loads(raw)

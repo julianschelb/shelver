@@ -53,5 +53,5 @@ difference of hF1, of macro F1 and of the F1 of every band, with 95% intervals.
 
 ```python
 print(report.compare(other_report))
-print(shelver.compare([model_a, model_b], train, dev, test))
+print(shelver.compare([model_a, model_b], test, train=train, dev=dev))
 ```

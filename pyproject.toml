@@ -161,10 +161,7 @@ known-first-party = ["shelver", "shelver_gui"]
 # Matches CI's typecheck job (which runs on 3.12): newer numpy releases ship stubs with
 # PEP 695 `type` statements, which mypy refuses to parse below 3.12.
 python_version = "3.12"
-warn_return_any = false
-warn_unused_configs = true
-disallow_untyped_defs = false
-check_untyped_defs = true
+strict = true
 ignore_missing_imports = true
 exclude = ["tests/", "examples/", "src/shelver/methods/external/drivers/"]
 
@@ -172,7 +169,7 @@ exclude = ["tests/", "examples/", "src/shelver/methods/external/drivers/"]
 
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
-version_variables = ["src/shelver/__init__.py:__version__"]
+version_variables = ["src/shelver/_version.py:__version__"]
 branch = "main"
 build_command = "pip install build && python -m build"
 commit_message = "chore(release): v{version} [skip ci]"

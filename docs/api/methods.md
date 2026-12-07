@@ -16,11 +16,15 @@
 
 ::: shelver.methods.hierarchical_gliclass.config.HGLiClassConfig
 
-::: shelver.methods.hierarchical_gliclass.model.HierarchicalGLiClassEnsemble
+::: shelver.methods.hierarchical_gliclass.ensemble.HierarchicalGLiClassEnsemble
+
+::: shelver.methods.hierarchical_gliclass.walker.WalkConfig
 
 ## Zero-Shot
 
-::: shelver.methods.hierarchical_gliclass.model.ZeroShotGLiClass
+::: shelver.methods.hierarchical_gliclass.zero_shot.ZeroShotGLiClass
+
+::: shelver.methods.hierarchical_gliclass.zero_shot.ZeroShotGLiClassConfig
 
 ::: shelver.methods.zeroshot.embedding.EmbeddingSimilarity
 
@@ -32,9 +36,13 @@
 
 ::: shelver.methods.llm.traversal.LLMConfig
 
+::: shelver.methods.llm.engine.LLMEngineConfig
+
 ::: shelver.methods.llm.rag.LLMRetrievalTraversal
 
 ::: shelver.methods.llm.rag.RAGConfig
+
+::: shelver.methods.llm.rag.RetrievalConfig
 
 ::: shelver.methods.llm.agent.LLMAgent
 
@@ -64,7 +72,11 @@
 
 ::: shelver.methods.combination.hybrid.Hybrid
 
+::: shelver.methods.combination.hybrid.HybridConfig
+
 ::: shelver.methods.combination.fusion.Fusion
+
+::: shelver.methods.combination.fusion.FusionConfig
 
 ## Own Environments
 

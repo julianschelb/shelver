@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from shelver.errors import ShelverError
+from shelver.errors import CorpusError, MethodNotAvailableError, did_you_mean
 from shelver.evaluation.bands import BAND_TITLES, BANDS, BandScores
 from shelver.evaluation.bootstrap import paired_bootstrap
 from shelver.taxonomy import Taxonomy
@@ -78,11 +78,6 @@ class Report:
     )
 
     # ---------- Views ----------
-
-    @property
-    def per_level(self) -> Mapping[int, float]:
-        """Macro F1 per level (the same as ``macro_f1_per_level``)."""
-        return self.macro_f1_per_level
 
     @property
     def nodes(self) -> pd.DataFrame:
@@ -163,13 +158,13 @@ class Report:
             The differences (this report minus the other) with their intervals.
 
         Raises:
-            ShelverError: If the two reports cover different documents.
+            CorpusError: If the two reports cover different documents.
         """
         mine = {i: (p, g) for i, p, g in self.documents}
         theirs = {i: (p, g) for i, p, g in other.documents}
         if set(mine) != set(theirs):
             only = len(set(mine) ^ set(theirs))
-            raise ShelverError(
+            raise CorpusError(
                 f"the reports cover different documents ({only} documents are in only one of "
                 "them). A paired comparison needs the same documents."
             )
@@ -304,6 +299,11 @@ class ComparisonTable:
     comparisons: Mapping[str, Comparison]
 
     def __getitem__(self, name: str) -> Report:
+        if name not in self.names:
+            raise MethodNotAvailableError(
+                f"no method {name!r} in the table.{did_you_mean(name, self.names)} The methods "
+                f"are: {', '.join(self.names)}."
+            )
         return self.reports[self.names.index(name)]
 
     def to_frame(self) -> pd.DataFrame:
@@ -331,9 +331,10 @@ class ComparisonTable:
         base = self.names[self.baseline]
         n = self.reports[0].n_docs if self.reports else 0
         width = max([len(x) for x in self.names] + [6]) + 2
+        confidence = next(iter(self.comparisons.values())).confidence if self.comparisons else 0.95
         lines = [
-            f"{n:,} documents; arrows: the 95% interval of the paired bootstrap against {base} "
-            "excludes 0 (no correction for multiple comparisons)",
+            f"{n:,} documents; arrows: the {100 * confidence:.0f}% interval of the paired bootstrap "
+            f"against {base} excludes 0 (no correction for multiple comparisons)",
             "",
             f"{'method':<{width}}{'hP':>7}{'hR':>7}{'hF1':>9}{'macro F1':>11}",
         ]

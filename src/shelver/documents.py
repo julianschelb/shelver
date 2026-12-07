@@ -16,7 +16,6 @@ Example:
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 # =============================================================================
@@ -74,16 +73,14 @@ class LabelledDocument(Document):
                 f"the labels of document {self.id!r} are a string; give a list of node ids, "
                 f"such as [{labels!r}]."
             )
-        if not isinstance(labels, frozenset):
-            object.__setattr__(self, "labels", frozenset(str(n) for n in _iterable(labels)))
+        if labels is None:
+            labels = ()
+        if not (isinstance(labels, frozenset) and all(isinstance(n, str) for n in labels)):
+            object.__setattr__(self, "labels", frozenset(str(n) for n in labels))
 
     def _extra(self) -> str:
         shown = "{" + ", ".join(repr(n) for n in sorted(self.labels)) + "}"
         return f", labels={shown}"
-
-
-def _iterable(labels: Iterable[str] | None) -> Iterable[str]:
-    return () if labels is None else labels
 
 
 def _short(text: str, width: int = 60) -> str:

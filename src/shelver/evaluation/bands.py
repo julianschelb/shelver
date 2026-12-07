@@ -16,18 +16,22 @@ a report takes its own threshold. The definitions are otherwise the same.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import bisect
+import math
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-BANDS: tuple[tuple[int, int, str], ...] = (
+BANDS: tuple[tuple[int, float, str], ...] = (
     (0, 0, "0"),
     (1, 9, "1-9"),
     (10, 99, "10-99"),
-    (100, 10**12, ">=100"),
+    (100, math.inf, ">=100"),
 )
 """The bands as (lowest count, highest count, name)."""
+
+_LOWER = [lo for lo, _, _ in BANDS[1:]]
 
 BAND_TITLES = {"0": "0 documents", "1-9": "1 to 9", "10-99": "10 to 99", ">=100": "100 or more"}
 """Names of the bands for printed reports."""
@@ -62,11 +66,11 @@ class BandScores:
 
 def band_of(count: int) -> int:
     """The index of the band of a node with ``count`` training documents."""
-    return next(i for i, (lo, hi, _) in enumerate(BANDS) if lo <= count <= hi)
+    return bisect.bisect_right(_LOWER, count)
 
 
 def band_scores(
-    documents: Sequence[tuple[Mapping[str, float], set[str]]],
+    documents: Sequence[tuple[Mapping[str, float], Collection[str]]],
     threshold: float,
     counts: Mapping[str, int],
 ) -> dict[str, BandScores]:
@@ -78,31 +82,41 @@ def band_scores(
         threshold: The decision threshold.
         counts: Training documents per node; nodes not in it have 0.
     """
-    ngold = np.zeros(len(BANDS), dtype=np.int64)
+    band: dict[str, int] = {}  # node to band index, computed once per node
+
+    def band_index(node: str) -> int:
+        b = band.get(node)
+        if b is None:
+            b = band[node] = band_of(counts.get(node, 0))
+        return b
+
+    n_gold = np.zeros(len(BANDS), dtype=np.int64)
     scores: list[list[float]] = [[] for _ in BANDS]
     hits: list[list[bool]] = [[] for _ in BANDS]
-    for prop, gold in documents:
+    for propagated, gold in documents:
         for node in gold:
-            ngold[band_of(counts.get(node, 0))] += 1
-        for node, score in prop.items():
-            b = band_of(counts.get(node, 0))
+            n_gold[band_index(node)] += 1
+        for node, score in propagated.items():
+            b = band_index(node)
             scores[b].append(score)
             hits[b].append(node in gold)
     out = {}
     for b, (_, _, name) in enumerate(BANDS):
-        if ngold[b] == 0:
+        if n_gold[b] == 0:
             continue
-        s = np.asarray(scores[b], dtype=np.float64)
-        y = np.asarray(hits[b], dtype=bool)
-        pred = s >= threshold
-        tp, npred = int((pred & y).sum()), int(pred.sum())
-        p = tp / npred if npred else None
-        r = tp / int(ngold[b])
-        order = np.argsort(-s, kind="stable")
-        g = y[order]
-        ap = (
-            float((np.cumsum(g) / np.arange(1, len(g) + 1))[g].sum() / ngold[b]) if g.any() else 0.0
-        )
-        f1 = (2 * p * r / (p + r)) if p and r else 0.0
-        out[name] = BandScores(name, int(ngold[b]), npred, p, r, f1, ap)
+        values = np.asarray(scores[b], dtype=np.float64)
+        is_gold = np.asarray(hits[b], dtype=bool)
+        predicted = values >= threshold
+        tp, n_predicted = int((predicted & is_gold).sum()), int(predicted.sum())
+        precision = tp / n_predicted if n_predicted else None
+        recall = tp / int(n_gold[b])
+        # Average precision: the precision at every gold pair, in the order of the scores.
+        ranked = is_gold[np.argsort(-values, kind="stable")]
+        if ranked.any():
+            precision_at = np.cumsum(ranked) / np.arange(1, len(ranked) + 1)
+            ap = float(precision_at[ranked].sum() / n_gold[b])
+        else:
+            ap = 0.0
+        f1 = (2 * precision * recall / (precision + recall)) if precision and recall else 0.0
+        out[name] = BandScores(name, int(n_gold[b]), n_predicted, precision, recall, f1, ap)
     return out

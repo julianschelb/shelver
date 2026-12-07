@@ -49,8 +49,8 @@ A node added to the taxonomy after training is scored at once, since the model r
 | `"zero-shot"` | Plain path texts, as zero-shot GLiClass |
 
 Every setting can also be changed one by one, such as `HierarchicalGLiClass(taxonomy,
-children="relevance", depth=2, words=40)`. `HierarchicalGLiClass.ensemble([m1, m2, m3])` averages
-several trained models.
+label_children="relevance", label_depth=2, label_words=40)`.
+`HierarchicalGLiClass.ensemble([m1, m2, m3])` averages several trained models.
 
 ## Findings of the Paper
 

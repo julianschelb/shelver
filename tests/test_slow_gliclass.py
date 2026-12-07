@@ -22,15 +22,21 @@ def test_zero_shot_gliclass_edge(data):
 
 
 def test_hierarchical_gliclass_edge_trains_saves_and_loads(data, tmp_path):
+    import torch
+
     model = HierarchicalGLiClass(
         data.taxonomy, preset="paper", model="edge", epochs=1, device="cpu", progress=False
     )
+    state = torch.get_rng_state()
     model.fit(data.train, dev=data.dev)
+    assert torch.equal(state, torch.get_rng_state())  # the caller's random state is kept
     assert model.trained_on == 14 and len(model.history) == 1 and model.history[0]["train_loss"] > 0
     before = model.predict_scores(data.test)
     model.save(tmp_path / "m")
     assert (tmp_path / "m" / "model").exists()
     loaded = shelver.load(tmp_path / "m", device="cpu", progress=False)
+    loaded.save(tmp_path / "again")  # the weights are copied without loading them
+    assert loaded._scorer is None and (tmp_path / "again" / "model").exists()
     after = loaded.predict_scores(data.test)
     for a, b in zip(before, after):
         assert set(a) == set(b) and all(abs(a[n] - b[n]) < 1e-5 for n in a)
