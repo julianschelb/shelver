@@ -1,0 +1,8 @@
+{"id": "e01", "text": "Black holes bend the light of the stars behind them.", "labels": ["S", "SP", "SPA"]}
+{"id": "e02", "text": "A jazz trio recorded the album in a single afternoon.", "labels": ["A", "AM", "AMJ"]}
+{"id": "e03", "text": "The distribution of primes follows the logarithmic integral.", "labels": ["S", "SM", "SMN"]}
+{"id": "e04", "text": "The area of a circle grows with the square of its radius.", "labels": ["S", "SM", "SMG"]}
+{"id": "e05", "text": "DNA sequencing reveals the genes behind inherited diseases.", "labels": ["S", "SB", "SBG"]}
+{"id": "e06", "text": "The epic poem tells of a long journey home across the sea.", "labels": ["A", "AL", "ALP"]}
+{"id": "e07", "text": "Physics and music meet in the study of vibrating strings.", "labels": ["S", "SP", "A", "AM"]}
+{"id": "e08", "text": "Measurements of a qubit collapse its quantum state.", "labels": ["S", "SP", "SPQ"]}

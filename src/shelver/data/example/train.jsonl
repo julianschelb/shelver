@@ -1,0 +1,14 @@
+{"id": "t01", "text": "Prime numbers and the gaps between them have fascinated mathematicians for centuries.", "labels": ["S", "SM", "SMN"]}
+{"id": "t02", "text": "We prove a new bound on the number of integer solutions of a Diophantine equation.", "labels": ["S", "SM", "SMN"]}
+{"id": "t03", "text": "The angles of a triangle drawn on a sphere add up to more than two right angles.", "labels": ["S", "SM", "SMG"]}
+{"id": "t04", "text": "Euclid's axioms describe points, lines and circles in the plane.", "labels": ["S", "SM", "SMG"]}
+{"id": "t05", "text": "Entangled photons show correlations that no classical theory can explain.", "labels": ["S", "SP", "SPQ"]}
+{"id": "t06", "text": "The wave function of an electron in a hydrogen atom has discrete energy levels.", "labels": ["S", "SP", "SPQ"]}
+{"id": "t07", "text": "This textbook introduces the laws of motion and the conservation of energy.", "labels": ["S", "SP"]}
+{"id": "t08", "text": "Mutations in a single gene can change the colour of a flower.", "labels": ["S", "SB", "SBG"]}
+{"id": "t09", "text": "The cell divides after copying its chromosomes.", "labels": ["S", "SB"]}
+{"id": "t10", "text": "A sonnet has fourteen lines and a strict rhyme scheme.", "labels": ["A", "AL", "ALP"]}
+{"id": "t11", "text": "The novel follows three generations of a family in a small coastal town.", "labels": ["A", "AL", "ALN"]}
+{"id": "t12", "text": "The orchestra rehearsed the symphony for weeks before the premiere.", "labels": ["A", "AM"]}
+{"id": "t13", "text": "A poem that counts the prime numbers in its syllables.", "labels": ["S", "SM", "SMN", "A", "AL", "ALP"]}
+{"id": "t14", "text": "An essay on the history of art and science in the Renaissance.", "labels": ["S", "A"]}

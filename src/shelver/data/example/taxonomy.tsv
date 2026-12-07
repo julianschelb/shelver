@@ -1,0 +1,16 @@
+node	parent	level	name
+S	ROOT	1	Science
+A	ROOT	1	Arts
+SM	S	2	Mathematics
+SP	S	2	Physics
+SB	S	2	Biology
+AM	A	2	Music
+AL	A	2	Literature
+SMN	SM	3	Number theory
+SMG	SM	3	Geometry
+SPQ	SP	3	Quantum physics
+SPA	SP	3	Astrophysics
+SBG	SB	3	Genetics
+AMJ	AM	3	Jazz
+ALP	AL	3	Poetry
+ALN	AL	3	Novels

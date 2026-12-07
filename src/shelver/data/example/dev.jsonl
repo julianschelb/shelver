@@ -1,0 +1,8 @@
+{"id": "d01", "text": "Telescopes measure the light of distant galaxies to estimate their age.", "labels": ["S", "SP", "SPA"]}
+{"id": "d02", "text": "The saxophonist improvised over a swing rhythm late into the night.", "labels": ["A", "AM", "AMJ"]}
+{"id": "d03", "text": "Every even number greater than two may be the sum of two primes.", "labels": ["S", "SM", "SMN"]}
+{"id": "d04", "text": "Parallel lines never meet in Euclidean geometry.", "labels": ["S", "SM", "SMG"]}
+{"id": "d05", "text": "Genes are passed from parents to children in pairs.", "labels": ["S", "SB", "SBG"]}
+{"id": "d06", "text": "Her first collection of poems was published when she was nineteen.", "labels": ["A", "AL", "ALP"]}
+{"id": "d07", "text": "Quantum tunnelling lets particles cross barriers they could not climb classically.", "labels": ["S", "SP", "SPQ"]}
+{"id": "d08", "text": "The detective novel ends with a surprising confession.", "labels": ["A", "AL", "ALN"]}
