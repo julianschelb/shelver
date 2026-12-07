@@ -1,6 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>Shelver: a taxonomy tree from a root node to its leaves</title>
-  <circle cx="256" cy="256" r="236" fill="#FFF8EC" stroke="#1A237E" stroke-width="12"/>
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4"/>
+      <feOffset dx="0" dy="3"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.3"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <circle cx="256" cy="256" r="232" fill="none" stroke="#1A237E" stroke-width="12" filter="url(#shadow)"/>
   <path d="M256 166 V206 H166 V240 M256 206 H346 V240 M166 292 V326 H116 V362 M166 326 H216 V362 M346 292 V326 H296 V362 M346 326 H396 V362" fill="none" stroke="#1A237E" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
   <circle cx="256" cy="140" r="30" fill="#1A237E"/>
   <circle cx="166" cy="266" r="26" fill="#3949AB"/><circle cx="346" cy="266" r="26" fill="#3949AB"/>
