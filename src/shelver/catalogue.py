@@ -187,14 +187,15 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         name="name-match",
         cls="NameMatch",
         family="lexical",
-        kind="zero-shot",
+        kind="trained or zero-shot",
         summary="Finds the names of the nodes in the text.",
-        training_data="none",
+        training_data="none; training documents make the scores reliabilities",
         gpu="no",
         implementation="native",
         new_nodes=True,
         paper="Appendix F.7 of the paper",
         module="shelver.methods.lexical",
+        status="available",
     ),
     MethodInfo(
         name="annif",
@@ -209,6 +210,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         paper="Suominen 2019",
         module="shelver.methods.lexical",
         extras=("lexical",),
+        status="available",
     ),
     MethodInfo(
         name="hybrid",
@@ -222,6 +224,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         new_nodes=True,
         paper="Section 4.2 of the paper",
         module="shelver.methods.combination",
+        status="available",
     ),
     MethodInfo(
         name="fusion",
@@ -235,6 +238,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         new_nodes=True,
         paper="Appendix F.7 of the paper",
         module="shelver.methods.combination",
+        status="available",
     ),
     MethodInfo(
         name="matchxml",

@@ -135,8 +135,9 @@ class Classifier(ABC):
 
     @property
     def trains(self) -> bool:
-        """Whether the method uses training documents (few-shot methods use them as examples)."""
-        return self.info.kind in ("trained", "trained or zero-shot", "few-shot")
+        """Whether the method uses training documents: few-shot methods as examples, combinations
+        through their members."""
+        return self.info.kind in ("trained", "trained or zero-shot", "few-shot", "combination")
 
     @property
     def requires_training(self) -> bool:
@@ -345,7 +346,7 @@ class Classifier(ABC):
             )
         taxonomy = Taxonomy.from_tsv(folder / "taxonomy.tsv")
         config = method.config_class.from_dict(state["config"])
-        model = method(taxonomy, config, device=device, progress=progress)
+        model = method(taxonomy, config=config, device=device, progress=progress)
         model.preset = state.get("preset")
         model.threshold = float(state["threshold"])
         model.threshold_tuned = bool(state["threshold_tuned"])

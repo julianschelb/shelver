@@ -23,7 +23,8 @@ Exports:
 - Methods: ``Classifier``, ``HierarchicalGLiClass``, ``HGLiClassConfig``,
   ``HierarchicalGLiClassEnsemble``, ``ZeroShotGLiClass``, ``EmbeddingSimilarity``,
   ``EmbeddingConfig``, ``FlatBert``, ``ConditionalBert``, ``Hydra``, ``LLMTraversal``,
-  ``LLMRetrievalTraversal``, ``LLMAgent`` (with their configs),
+  ``LLMRetrievalTraversal``, ``LLMAgent``, ``NameMatch``, ``Annif``, ``Hybrid``, ``Fusion``
+  (with their configs),
   ``LabelPrior``, ``LabelPriorConfig``, ``Config``, ``Runtime``, ``load``;
 - Registry: ``methods``, ``get_method``, ``create``, ``MethodInfo``, ``recommended``,
   ``RECOMMENDED``;
@@ -65,6 +66,8 @@ from shelver.evaluation import (
 )
 from shelver.methods import (
     AgentConfig,
+    Annif,
+    AnnifConfig,
     Classifier,
     ConditionalBert,
     ConditionalConfig,
@@ -72,9 +75,13 @@ from shelver.methods import (
     EmbeddingSimilarity,
     FlatBert,
     FlatConfig,
+    Fusion,
+    FusionConfig,
     HGLiClassConfig,
     HierarchicalGLiClass,
     HierarchicalGLiClassEnsemble,
+    Hybrid,
+    HybridConfig,
     Hydra,
     HydraConfig,
     LabelPrior,
@@ -83,6 +90,8 @@ from shelver.methods import (
     LLMConfig,
     LLMRetrievalTraversal,
     LLMTraversal,
+    NameMatch,
+    NameMatchConfig,
     RAGConfig,
     ZeroShotGLiClass,
     load,
@@ -96,6 +105,8 @@ logging.getLogger("shelver").addHandler(logging.NullHandler())
 
 __all__ = [
     "AgentConfig",
+    "Annif",
+    "AnnifConfig",
     "RECOMMENDED",
     "ROOT",
     "Candidate",
@@ -115,9 +126,13 @@ __all__ = [
     "EmptyCorpusError",
     "FlatBert",
     "FlatConfig",
+    "Fusion",
+    "FusionConfig",
     "HGLiClassConfig",
     "HierarchicalGLiClass",
     "HierarchicalGLiClassEnsemble",
+    "Hybrid",
+    "HybridConfig",
     "Hydra",
     "HydraConfig",
     "LabelError",
@@ -131,6 +146,8 @@ __all__ = [
     "MethodInfo",
     "MethodNotAvailableError",
     "MissingExtraError",
+    "NameMatch",
+    "NameMatchConfig",
     "Node",
     "NotFittedError",
     "Prediction",

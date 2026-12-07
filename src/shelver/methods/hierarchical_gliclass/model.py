@@ -465,6 +465,11 @@ class HierarchicalGLiClassEnsemble(HierarchicalGLiClass):
         c = self.config
         return settings(c.expand_thresholds, c.max_children, c.bottom_up, lam_inside=True)
 
+    def _train(self, train_set: Corpus, dev: Corpus | None, callbacks: Sequence[Any]) -> None:
+        for member in self.members:
+            if not member.is_fitted:
+                member.fit(train_set, dev, callbacks=callbacks)
+
     def _walks_directly(self, setting: Mapping[str, Any]) -> bool:
         return False
 
