@@ -1071,6 +1071,16 @@ driver wrote a stand-in test file into the data folder it was given. The dev hF1
 documents says only that the scores are sensible. The parity of these methods with the paper's runs
 needs a GPU and follows with Check 4.
 
+### Reruns After the Code Review (8 Dec 2026)
+
+Checks 1 to 3 were run again on the CPU after the changes of the review (Section 14):
+
+- **Check 2:** 217 runs (the pilot had grown by 20), all identical: the same thresholds, the port bit
+  for bit, the API within 1.1e-16.
+- **Check 1:** 70 runs, the same dev hF1 and the same setting for every one.
+- **Check 3:** the same scores as before the review, to the last digit (dev hF1 46.76 against 46.75
+  for the research adapter).
+
 ### Check 4: Training Parity (open)
 
 Training the hierarchical GLiClass (variant A2) and HYDRA on 500 documents of BGC and WOS needs a GPU
