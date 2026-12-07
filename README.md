@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/julianschelb/shelver/main/docs/assets/logo.png" alt="Shelver: a taxonomy tree from a root node to its leaves" width="180">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/julianschelb/shelver/main/docs/assets/logo-dark.png">
+    <img src="https://raw.githubusercontent.com/julianschelb/shelver/main/docs/assets/logo.png" alt="Shelver: a taxonomy tree from a root node to its leaves" width="180">
+  </picture>
 </p>
 
 # Shelver
