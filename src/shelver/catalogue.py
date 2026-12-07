@@ -90,6 +90,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         module="shelver.methods.llm",
         extras=("llm",),
         aliases=("qwen", "mistral"),
+        status="available",
     ),
     MethodInfo(
         name="llm-rag",
@@ -105,6 +106,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         module="shelver.methods.llm",
         extras=("llm",),
         aliases=("qwen_rag",),
+        status="available",
     ),
     MethodInfo(
         name="llm-agent",
@@ -120,6 +122,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         module="shelver.methods.llm",
         extras=("llm",),
         aliases=("qwen_agent",),
+        status="available",
     ),
     MethodInfo(
         name="flat",
@@ -133,6 +136,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         new_nodes=False,
         paper="Plaud et al. 2024",
         module="shelver.methods.flat",
+        status="available",
     ),
     MethodInfo(
         name="conditional",
@@ -147,6 +151,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         paper="Plaud et al. 2024",
         module="shelver.methods.flat",
         aliases=("cond",),
+        status="available",
     ),
     MethodInfo(
         name="hydra",
@@ -161,6 +166,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         paper="Karl and Scherp 2025",
         module="shelver.methods.levelwise",
         aliases=("hydra_base", "hydra_large"),
+        status="available",
     ),
     MethodInfo(
         name="label-prior",

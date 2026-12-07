@@ -135,8 +135,8 @@ class Classifier(ABC):
 
     @property
     def trains(self) -> bool:
-        """Whether the method learns from training documents."""
-        return self.info.kind in ("trained", "trained or zero-shot")
+        """Whether the method uses training documents (few-shot methods use them as examples)."""
+        return self.info.kind in ("trained", "trained or zero-shot", "few-shot")
 
     @property
     def requires_training(self) -> bool:
