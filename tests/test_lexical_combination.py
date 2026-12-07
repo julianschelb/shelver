@@ -78,7 +78,11 @@ class TestFusion:
         fusion = Fusion(data.taxonomy, [NameMatch(data.taxonomy)])
         fusion.label_counts = data.train.label_counts()
         x, docs, nodes = fusion.features(shelver.Corpus.from_texts(["Number theory and poetry."]))
-        assert x.shape == (len(nodes), 14) and set(docs) == {0} and {"SMN", "SM", "S", "ALP"} <= set(nodes)
+        assert (
+            x.shape == (len(nodes), 14)
+            and set(docs) == {0}
+            and {"SMN", "SM", "S", "ALP"} <= set(nodes)
+        )
 
 
 @pytest.mark.slow
