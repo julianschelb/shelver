@@ -1,0 +1,92 @@
+name: Release
+
+# Runs after a green CI run on main. semantic-release reads the conventional commits since the
+# last tag; a feat or fix commit bumps the version, updates CHANGELOG.md, tags the commit and
+# creates a GitHub release. The PyPI upload then waits for the owner's approval: the `pypi`
+# environment has a required reviewer (Settings, Environments).
+#
+# One-time setup:
+#   - repository variable RELEASE_ENABLED = true, once releases should start;
+#   - repository secret GH_TOKEN: a fine-grained token with contents write access to this repository;
+#   - on pypi.org, Account -> Publishing -> "Add a new pending publisher":
+#       Project name: shelver   Owner: julianschelb   Repository: shelver
+#       Workflow: release.yml   Environment: pypi
+#   - the GitHub environment `pypi`, with the owner as required reviewer.
+# No PyPI token is stored anywhere: the upload is authorised by GitHub's OIDC identity.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  release:
+    name: Semantic Release
+    runs-on: ubuntu-latest
+    # Releases start only after the owner sets the repository variable RELEASE_ENABLED to true
+    # (Settings, Secrets and variables, Actions, Variables).
+    if: github.event.workflow_run.conclusion == 'success' && vars.RELEASE_ENABLED == 'true'
+    concurrency: release
+    outputs:
+      released: ${{ steps.semrel.outputs.released }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GH_TOKEN }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install semantic-release
+        # The release builds the sdist and wheel only, so it does not need torch.
+        run: pip install "python-semantic-release>=9.0.0" build
+
+      - name: Run semantic-release
+        id: semrel
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          semantic-release version
+          if ls dist/*.whl dist/*.tar.gz 2>/dev/null | grep -q .; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish to GitHub Release
+        if: steps.semrel.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: semantic-release publish
+
+      - name: Upload dist artifacts
+        if: steps.semrel.outputs.released == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    name: Publish to PyPI
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

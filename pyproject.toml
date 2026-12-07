@@ -1,0 +1,191 @@
+[project]
+name = "shelver"
+version = "0.0.0"
+description = "Shelver assigns documents to the nodes of a taxonomy: hierarchical multilabel classification with one API for training, prediction and evaluation."
+authors = [
+    {name = "Julian Schelb", email = "julian.schelb@uni-konstanz.de"},
+]
+readme = "README.md"
+license = {text = "MIT"}
+# Python 3.10 reached its end of life in October 2026, and the current releases of
+# transformers, torch, pandas, Annif and vLLM need Python 3.11 or newer.
+requires-python = ">=3.11,<3.15"
+keywords = [
+    "hierarchical classification",
+    "multilabel classification",
+    "taxonomy",
+    "subject indexing",
+    "zero-shot classification",
+    "gliclass",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Indexing",
+]
+dependencies = [
+    "numpy (>=2.0.0,<3.0.0)",
+    "pandas (>=2.0.0,<4.0.0)",
+    "scikit-learn (>=1.3.0,<2.0.0)",
+    "scipy (>=1.10.0,<2.0.0)",
+    "torch (>=2.4.0,<3.0.0)",
+    # gliclass 0.1.22 (the version of the paper's runs) requires transformers 5.
+    "transformers (>=5.0.0,<6.0.0)",
+    "gliclass (>=0.1.22,<0.2.0)",
+    "tqdm (>=4.60.0)",
+]
+
+[project.urls]
+Homepage = "https://julianschelb.github.io/shelver/"
+Documentation = "https://julianschelb.github.io/shelver/"
+Repository = "https://github.com/julianschelb/shelver"
+Changelog = "https://github.com/julianschelb/shelver/blob/main/CHANGELOG.md"
+Issues = "https://github.com/julianschelb/shelver/issues"
+
+[project.optional-dependencies]
+llm = [
+    # vLLM 0.34 accepts transformers 5.16 to 5.22, the range that gliclass also works with.
+    "vllm (>=0.30.0) ; sys_platform == 'linux'",
+]
+lexical = [
+    "annif[omikuji] (>=1.5.0,<2.0.0)",
+]
+docs = [
+    "mkdocs (>=1.5.0)",
+    "mkdocs-material (>=9.0.0)",
+    "mkdocstrings[python] (>=0.24.0)",
+]
+dev = [
+    "pytest (>=8.0.0,<10.0.0)",
+    "pytest-cov (>=4.0.0)",
+    "poethepoet (>=0.24.0)",
+    "mkdocs (>=1.5.0)",
+    "mkdocs-material (>=9.0.0)",
+    "mkdocstrings[python] (>=0.24.0)",
+    # The same ruff as in CI and pre-commit, so that the format check agrees everywhere.
+    "ruff (==0.15.1)",
+    "mypy (>=1.10.0)",
+    "pandas-stubs",
+    "pre-commit (>=3.5.0)",
+    "python-semantic-release (>=9.0.0)",
+    "build",
+    "twine",
+]
+
+[project.scripts]
+shelver = "shelver.cli:main"
+
+[tool.poetry]
+packages = [
+    {include = "shelver", from = "src"},
+]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v -m 'not slow and not gpu'"
+pythonpath = ["src"]
+markers = [
+    "slow: CPU smoke tests with tiny models from the Hugging Face Hub (run with -m slow)",
+    "gpu: tests that need a GPU and the real models (never run in CI)",
+]
+
+[tool.poe.tasks]
+test = "pytest"
+test-slow = "pytest -m slow"
+test-cov = "pytest --cov=shelver --cov-report=term-missing"
+lint = "ruff check src/ tests/"
+format = "ruff format src/ tests/"
+format-check = "ruff format --check src/ tests/"
+typecheck = "mypy src/shelver/"
+docs = "mkdocs serve"
+docs-build = "mkdocs build --strict"
+docs-deploy = "mkdocs gh-deploy --force"
+
+# ---------- Ruff ----------
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+]
+ignore = [
+    "E501",   # line too long (formatter handles this)
+    "E702",   # multiple-statements-on-one-line (used in test mocks)
+    "SIM108", # ternary operator (readability)
+    "B905",   # zip strict (py310 compat)
+    "UP006",  # non-PEP585 annotation
+    "UP007",  # X | Y union syntax
+    "UP035",  # deprecated typing imports
+    "UP045",  # Optional[X] -> X | None
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["shelver", "shelver_gui"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B", "SIM"]              # relax bugbear & simplify in tests
+"src/**/__init__.py" = ["F401"]       # re-exports look like unused imports
+
+# ---------- Mypy ----------
+
+[tool.mypy]
+# Matches CI's typecheck job (which runs on 3.12): newer numpy releases ship stubs with
+# PEP 695 `type` statements, which mypy refuses to parse below 3.12.
+python_version = "3.12"
+warn_return_any = false
+warn_unused_configs = true
+disallow_untyped_defs = false
+check_untyped_defs = true
+ignore_missing_imports = true
+exclude = ["tests/", "examples/"]
+
+# ---------- Semantic Release ----------
+
+[tool.semantic_release]
+version_toml = ["pyproject.toml:project.version"]
+version_variables = ["src/shelver/__init__.py:__version__"]
+branch = "main"
+build_command = "pip install build && python -m build"
+commit_message = "chore(release): v{version} [skip ci]"
+tag_format = "v{version}"
+# The version starts at 0.0.0: the first feat commit releases 0.1.0, and breaking changes stay
+# below 1.0.0 until the API is declared stable.
+allow_zero_version = true
+major_on_zero = false
+
+[tool.semantic_release.changelog]
+exclude_commit_patterns = [
+    "chore\\(release\\):",
+]
+
+[tool.semantic_release.remote]
+type = "github"
+token = { env = "GH_TOKEN" }
+
+[tool.semantic_release.publish]
+dist_glob_patterns = ["dist/*"]
+upload_to_vcs_release = true
