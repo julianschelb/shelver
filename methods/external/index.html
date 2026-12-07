@@ -27,7 +27,7 @@
     
     
       
-        <title>Planned Methods - Shelver</title>
+        <title>Own Environments - Shelver</title>
       
     
     
@@ -82,7 +82,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#planned-methods" class="md-skip">
+        <a href="#methods-in-their-own-environment" class="md-skip">
           Skip to content
         </a>
       
@@ -118,7 +118,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Planned Methods
+              Own Environments
             
           </span>
         </div>
@@ -613,7 +613,7 @@
   <span class="md-ellipsis">
     
   
-    Planned Methods
+    Own Environments
   
 
     
@@ -631,7 +631,7 @@
   <span class="md-ellipsis">
     
   
-    Planned Methods
+    Own Environments
   
 
     
@@ -655,6 +655,39 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#setting-up-an-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setting Up an Environment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings
+      
+    </span>
+  </a>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#findings-of-the-paper" class="md-nav__link">
@@ -1101,6 +1134,39 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#setting-up-an-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setting Up an Environment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How It Works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#findings-of-the-paper" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1131,16 +1197,41 @@
   
 
 
-<h1 id="planned-methods">Planned Methods<a class="headerlink" href="#planned-methods" title="Permanent link">&para;</a></h1>
+<h1 id="methods-in-their-own-environment">Methods in Their Own Environment<a class="headerlink" href="#methods-in-their-own-environment" title="Permanent link">&para;</a></h1>
 <p>Four methods of the paper are large research codebases with old dependencies: MatchXML, UniDEC,
-HiLL and RADAr. They need their own environments, and their training scripts train and predict in
-one run, without a saved model. They are planned for a later version of Shelver, which will run
-them out of process, in an environment of their own, behind the same interface.</p>
+HiLL and RADAr. Shelver runs each of them out of process, in a Python environment of its own, behind
+the same interface as every other method.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shelver</span><span class="w"> </span><span class="kn">import</span> <span class="n">HiLL</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">HiLL</span><span class="p">(</span><span class="n">taxonomy</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">train</span><span class="p">,</span> <span class="n">dev</span><span class="o">=</span><span class="n">dev</span><span class="p">)</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">predictions</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">predict</span><span class="p">([</span><span class="s2">"A study of the gaps between consecutive primes."</span><span class="p">])</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">model</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"hill-model/"</span><span class="p">)</span>
+</code></pre></div>
+<p>All four need a GPU in practice. They train a BERT encoder for many epochs, and HiLL needed 18.5 GPU
+hours on PubMed.</p>
+<h2 id="setting-up-an-environment">Setting Up an Environment<a class="headerlink" href="#setting-up-an-environment" title="Permanent link">&para;</a></h2>
+<p>Shelver does not ship the original code. <code>shelver external setup</code> clones the original repository at
+the commit of the paper's runs, applies our patches and installs the versions of the paper's runs in
+a new virtual environment:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>shelver<span class="w"> </span>external<span class="w"> </span>setup<span class="w"> </span>hill
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>shelver<span class="w"> </span>external<span class="w"> </span>status
+</code></pre></div>
+<p>Setup uses <a href="https://docs.astral.sh/uv/">uv</a> when it is installed, since uv also installs the Python
+version that a method needs. Without uv, that Python version must be on the PATH (for example
+<code>python3.10</code> for HiLL). The environments live in <code>~/.cache/shelver/external/</code>. The environment
+variable <code>SHELVER_EXTERNAL_HOME</code> moves them.</p>
+<p>If you already have a checkout and an environment, register them instead:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>shelver<span class="w"> </span>external<span class="w"> </span>register<span class="w"> </span>hill<span class="w"> </span>--code-dir<span class="w"> </span>~/src/HILL<span class="w"> </span>--python<span class="w"> </span>~/envs/hill/bin/python
+</code></pre></div>
+<p>The checkout must be at the pinned commit, with our patches applied. Without an environment, <code>fit</code>
+raises an <code>ExternalMethodError</code> that names the setup command.</p>
 <table>
 <thead>
 <tr>
 <th>Method</th>
 <th>Original code</th>
+<th>Commit</th>
+<th>Python</th>
 <th>Licence</th>
 </tr>
 </thead>
@@ -1148,30 +1239,94 @@ them out of process, in an environment of their own, behind the same interface.<
 <tr>
 <td>MatchXML</td>
 <td>https://github.com/huiyegit/MatchXML</td>
+<td><code>9a61512</code></td>
+<td>3.8</td>
 <td>none given</td>
 </tr>
 <tr>
 <td>UniDEC</td>
 <td>https://github.com/the-catalyst/UniDEC</td>
+<td><code>e763851</code></td>
+<td>3.11</td>
 <td>MIT in the README, no licence file</td>
 </tr>
 <tr>
 <td>HiLL</td>
 <td>https://github.com/Rooooyy/HILL</td>
+<td><code>85e90ff</code></td>
+<td>3.10</td>
 <td>MIT</td>
 </tr>
 <tr>
 <td>RADAr</td>
 <td>https://github.com/yousef-younes/RADAr</td>
+<td><code>5cb2b78</code></td>
+<td>3.12</td>
 <td>none given</td>
 </tr>
 </tbody>
 </table>
+<p>Check the licence of the original code before you use a method in your work.</p>
+<h2 id="how-it-works">How It Works<a class="headerlink" href="#how-it-works" title="Permanent link">&para;</a></h2>
+<p><code>fit</code> writes the taxonomy, the training documents and the development documents in the
+<a href="../../data-format/">data format</a> to a temporary folder. It then runs our driver in the method's
+environment. The driver trains the method, keeps the epoch with the best dev hF1, saves the model and
+scores the development documents. Shelver tunes the threshold on these scores. <code>predict</code> runs the
+driver again: it loads the saved model and scores the new documents. Data passes only through files,
+so each environment may use its own Python and library versions.</p>
+<p><code>save</code> copies the trained model into the model folder, so a saved HiLL model holds the BERT weights
+and the structure encoder. The output of every driver run is appended to <code>driver.log</code> in that folder.</p>
+<h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>encoder</code></td>
+<td><code>bert-base-uncased</code></td>
+<td>The encoder. The paper used <code>deepset/gbert-base</code> for GermEval.</td>
+</tr>
+<tr>
+<td><code>epochs</code></td>
+<td>the paper's rule</td>
+<td>The epoch cap: about 400,000 training examples, between 10 and 20 epochs.</td>
+</tr>
+<tr>
+<td><code>patience</code></td>
+<td>the paper's rule</td>
+<td>Epochs without a new best dev hF1 before training stops.</td>
+</tr>
+<tr>
+<td><code>options</code></td>
+<td><code>()</code></td>
+<td>More options of the driver, as <code>"name=value"</code>.</td>
+</tr>
+<tr>
+<td><code>batch_size</code></td>
+<td><code>32</code></td>
+<td>Documents per batch at prediction.</td>
+</tr>
+</tbody>
+</table>
+<p><code>MatchXML</code> has one more setting, <code>tree</code>. With <code>"taxonomy"</code>, the default, it trains along the
+taxonomy; with <code>"learned"</code>, along a label tree that it learns by clustering. <code>UniDEC</code> runs without
+in-batch clustering, as in the paper's runs.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shelver</span><span class="w"> </span><span class="kn">import</span> <span class="n">MatchXML</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">model</span> <span class="o">=</span> <span class="n">MatchXML</span><span class="p">(</span><span class="n">taxonomy</span><span class="p">,</span> <span class="n">tree</span><span class="o">=</span><span class="s2">"learned"</span><span class="p">,</span> <span class="n">encoder</span><span class="o">=</span><span class="s2">"deepset/gbert-base"</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">train</span><span class="p">,</span> <span class="n">dev</span><span class="o">=</span><span class="n">dev</span><span class="p">)</span>
+</code></pre></div>
+<p>The <code>device</code> argument picks the GPU: <code>HiLL(taxonomy, device="cuda:1")</code> runs the driver on the second
+GPU only, and <code>device="cpu"</code> hides every GPU from it.</p>
 <h2 id="findings-of-the-paper">Findings of the Paper<a class="headerlink" href="#findings-of-the-paper" title="Permanent link">&para;</a></h2>
-<p>HiLL was the best method on MultiEURLEX and PubMed in single-seed runs, and needed 18.5 GPU hours to
-train on PubMed. RADAr and UniDEC fell significantly below the flat baseline on the four large
-taxonomies, while UniDEC was significantly above it in macro F1 there: it trades frequent nodes for
-rare ones.</p>
+<p>HiLL was the best method on MultiEURLEX and PubMed in single-seed runs. RADAr and UniDEC fell
+significantly below the flat baseline on the four large taxonomies, while UniDEC was significantly
+above it in macro F1 there: it trades frequent nodes for rare ones. None of the four scores a node
+without training documents.</p>
 
 
 
