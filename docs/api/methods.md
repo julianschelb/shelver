@@ -66,6 +66,26 @@
 
 ::: shelver.methods.combination.fusion.Fusion
 
+## Own Environments
+
+::: shelver.methods.external.methods.HiLL
+
+::: shelver.methods.external.methods.Radar
+
+::: shelver.methods.external.methods.UniDEC
+
+::: shelver.methods.external.methods.MatchXML
+
+::: shelver.methods.external.base.ExternalConfig
+
+::: shelver.methods.external.methods.MatchXMLConfig
+
+::: shelver.methods.external.environments.setup
+
+::: shelver.methods.external.environments.register
+
+::: shelver.methods.external.environments.status
+
 ## Callbacks
 
 ::: shelver.callbacks

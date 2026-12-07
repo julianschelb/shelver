@@ -1,0 +1,14 @@
+diff --git a/data/datasets.py b/data/datasets.py
+index faeaff8..caff108 100755
+--- a/data/datasets.py
++++ b/data/datasets.py
+@@ -10,9 +10,7 @@ import torch
+ import numpy as np
+ import torch.sparse
+ from torch.utils.data import Dataset, Sampler
+-from xclib.data import data_utils as du
+ import scipy.sparse as sp
+-from xclib.utils.sparse import retain_topk
+ from typing import Union, Iterable, Sized, List, Iterator, Dict, Optional, Tuple
+ 
+ 

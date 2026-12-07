@@ -9,9 +9,10 @@ Shelver bundles the methods of the paper *Multilabel Hierarchical Classification
 behind one API. Training, prediction, evaluation, saving and loading work the same way for every method, so
 switching methods is a one-word change.
 
-> **Status:** in development, not yet on PyPI. Every method of the paper is available except
-> MatchXML, UniDEC, HiLL and RADAr, which are planned. The recommended method, the hierarchical
-> GLiClass, is marked "recommended, settings may change" until the final results of the paper are in.
+> **Status:** in development, not yet on PyPI. Every method of the paper is available; MatchXML,
+> UniDEC, HiLL and RADAr run in an environment of their own (`shelver external setup`). The
+> recommended method, the hierarchical GLiClass, is marked "recommended, settings may change" until
+> the final results of the paper are in.
 
 ## Who It Is For
 
@@ -88,9 +89,10 @@ model.taxonomy.add_node("11B99", parent="11B", name="Prime gaps, other")   # sco
 | No GPU | `Annif` or `EmbeddingSimilarity` | Annif trains on a CPU; the embedding method needs no training. |
 | Nodes are added after training | `HierarchicalGLiClass` or a zero-shot method | Trained classifiers with one output per node cannot score a new node. |
 
-`shelver methods` on the command line, or `shelver.methods()` in Python, lists every method with its data needs,
-its GPU needs and the extra it requires. The [documentation](https://julianschelb.github.io/shelver/) explains
-each method and the paper's findings.
+`shelver methods` on the command line, or `shelver.list_methods()` in Python, lists every method
+with its data needs, its GPU needs and the extra it requires. The
+[documentation](https://julianschelb.github.io/shelver/) explains each method and the paper's
+findings.
 
 ## Examples
 
@@ -105,6 +107,7 @@ shelver methods
 shelver train hierarchical-gliclass --data my-data/ --out my-model/
 shelver predict my-model/ new_documents.jsonl --out predictions.jsonl.gz
 shelver evaluate my-model/ my-data/test.jsonl
+shelver external setup hill          # the environment of an out-of-process method
 ```
 
 ## Data Format

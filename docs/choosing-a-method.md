@@ -17,8 +17,9 @@ training documents will be added here when the paper's results are final.
 
 ## All Methods
 
-`shelver methods` on the command line, or `shelver.methods()` in Python, prints this table with
-the status of each method in the installed version. The last four are planned.
+`shelver methods` on the command line, or `shelver.list_methods()` in Python, prints this table with
+the status of each method in the installed version. The last four run in an
+[environment of their own](methods/external.md).
 
 | Method | Family | Kind | GPU | New nodes | Extra |
 |---|---|---|---|---|---|

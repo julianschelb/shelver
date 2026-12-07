@@ -13,9 +13,9 @@ Population* behind one API. Training, prediction, evaluation, saving and loading
 for every method, so switching methods is a one-word change.
 
 !!! note "Status"
-    Shelver is in development. Every method of the paper is available except four large research
-    codebases (MatchXML, UniDEC, HiLL and RADAr), which are planned. The settings of the
-    recommended hierarchical GLiClass may still change with the paper's final results.
+    Shelver is in development. Every method of the paper is available. Four large research
+    codebases (MatchXML, UniDEC, HiLL and RADAr) run in an environment of their own. The settings
+    of the recommended hierarchical GLiClass may still change with the paper's final results.
 
 ## Who It Is For
 

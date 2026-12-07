@@ -123,6 +123,9 @@ docs-deploy = "mkdocs gh-deploy --force"
 target-version = "py310"
 line-length = 100
 src = ["src", "tests"]
+# The drivers of the out-of-process methods run under the Pythons of those methods (3.8 to 3.12)
+# and are copies of the research drivers; they keep their own style.
+extend-exclude = ["src/shelver/methods/external/drivers"]
 
 [tool.ruff.lint]
 select = [
@@ -163,7 +166,7 @@ warn_unused_configs = true
 disallow_untyped_defs = false
 check_untyped_defs = true
 ignore_missing_imports = true
-exclude = ["tests/", "examples/"]
+exclude = ["tests/", "examples/", "src/shelver/methods/external/drivers/"]
 
 # ---------- Semantic Release ----------
 

@@ -1,0 +1,25 @@
+diff --git a/models/losses.py b/models/losses.py
+--- a/models/losses.py
++++ b/models/losses.py
+@@ -20,7 +20,9 @@ class ContrastiveLossMixin:
+     using the 'bce' loss criterion.
+     """
+ 
+-    bce_loss: Optional[nn.BCEWithLogitsLoss] = None
++    # benchmark adapter: annotation only. A class attribute `= None` shadows the submodule that UniDEC registers
++    # in __init__ (nn.Module keeps it in _modules, found only after class attributes), so self.bce_loss was None.
++    bce_loss: Optional[nn.BCEWithLogitsLoss]
+ 
+     def compute_loss(
+         self,
+@@ -50,7 +52,7 @@ class ContrastiveLossMixin:
+         elif loss_crit == 'decoupled-supcon':
+             return self._decoupled_supcon_loss(sim, target, num_pos)
+         elif loss_crit == 'supcon':
+             return self._supcon_loss(sim, target, num_pos)
+         elif loss_crit == 'bce':
+-            if self.bce_loss is None:
++            if getattr(self, 'bce_loss', None) is None:
+                 raise ValueError("bce_loss not initialized")
+             return self.bce_loss(sim, target)
+         else:

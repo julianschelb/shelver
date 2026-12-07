@@ -105,7 +105,7 @@ nav:
     - Trained Baselines: methods/trained.md
     - Lexical Methods: methods/lexical.md
     - Combinations: methods/combinations.md
-    - Planned Methods: methods/external.md
+    - Own Environments: methods/external.md
   - Growing Taxonomies: growing-taxonomies.md
   - Data Format: data-format.md
   - Evaluation: evaluation.md

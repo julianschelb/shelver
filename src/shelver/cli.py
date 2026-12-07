@@ -178,7 +178,39 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="print the metrics as JSON")
     p.add_argument("--device", default="auto")
     p.set_defaults(func=_evaluate)
+
+    p = sub.add_parser("external", help="environments of the out-of-process methods")
+    p.add_argument("action", choices=["setup", "register", "status"])
+    p.add_argument("method", nargs="?", choices=["hill", "radar", "unidec", "matchxml"])
+    p.add_argument(
+        "--code-dir", help="register: a checkout of the original code at the pinned commit"
+    )
+    p.add_argument("--python", help="register: the Python of an existing environment")
+    p.add_argument(
+        "--python-version", help="setup: a Python version instead of that of the paper's runs"
+    )
+    p.set_defaults(func=_external)
     return parser
+
+
+def _external(args: argparse.Namespace) -> int:
+    from shelver.methods.external import environments as environment
+
+    if args.action == "status":
+        for name, state in environment.status().items():
+            print(f"{name:10}{state}")
+        return 0
+    if not args.method:
+        raise ShelverError("name the method: shelver external setup hill")
+    if args.action == "register":
+        if not (args.code_dir and args.python):
+            raise ShelverError("register needs --code-dir and --python.")
+        env = environment.register(args.method, args.code_dir, args.python)
+    else:
+        print(f"setting up {args.method}: cloning, patching and installing (this takes a while)")
+        env = environment.setup(args.method, python=args.python_version)
+    print(f"{args.method}: {env.code_dir} with {env.python}")
+    return 0
 
 
 def _setting(text: str) -> tuple[str, Any]:

@@ -1,0 +1,18 @@
+# HILL (commit 85e90ff) README environment: Python 3.7.13, PyTorch 1.11.0, transformers 4.28.1, numpy 1.21.5,
+# numba 0.56.2, torch_geometric 2.0.4 (bold in the README: "configure with the required version"), fairseq 0.10.2.
+# Differences: torch 1.13.1 (cu117) instead of 1.11.0, because hmc/devscore.py needs Tensor.scatter_reduce_
+# (torch >= 1.12), and Python 3.10 instead of 3.7 (torch 1.13 wheels). fairseq is not installed: it is only used
+# by train.py / data_*.py to read and write the binarized data, which our driver (train_predict.py) replaces.
+# torch_scatter / torch_sparse: builds for torch 1.13 + cu117 from data.pyg.org (PyTorch Geometric wheel index).
+--find-links https://data.pyg.org/whl/torch-1.13.0+cu117.html
+torch==1.13.1
+torch-scatter==2.1.1
+torch-sparse==0.6.17
+torch-geometric==2.0.4
+transformers==4.28.1
+numpy==1.21.5
+numba==0.56.2
+scipy==1.9.3
+pandas==1.5.3
+scikit-learn==1.0.2
+tqdm

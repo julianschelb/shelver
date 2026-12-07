@@ -1,0 +1,24 @@
+diff --git a/models/unidec.py b/models/unidec.py
+index 694636e..8444e0c 100644
+--- a/models/unidec.py
++++ b/models/unidec.py
+@@ -74,7 +74,8 @@ class UniDEC(ContrastiveLossMixin, nn.Module):
+         print(f"Using temp = {self.temp.item()} for this model training.")
+ 
+         # Initialize sentence transformer
+-        self.bert = SentenceTransformer("msmarco-distilbert-base-v4")
++        # benchmark adapter: encoder name from params (upstream: fixed msmarco-distilbert-base-v4)
++        self.bert = SentenceTransformer(getattr(params, "encoder_name", None) or "msmarco-distilbert-base-v4")
+         
+         # Configure optimizer parameters
+         no_decay = ['LayerNorm.weight']
+@@ -126,7 +127,8 @@ class UniDEC(ContrastiveLossMixin, nn.Module):
+             "LF-AmazonTitles-131K": 0.1, 
+             "LF-AmazonTitles-1.3M": 0.1
+         }
+-        self.ext_drop = nn.Dropout(ext_drop[self.dataset])
++        # benchmark adapter: datasets outside the table get dropout 0.1 (the value of most entries)
++        self.ext_drop = nn.Dropout(ext_drop.get(self.dataset, 0.1))
+ 
+         # Initialize classification head
+         self.clf_head = nn.Sequential(

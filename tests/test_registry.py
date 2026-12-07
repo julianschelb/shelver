@@ -56,14 +56,14 @@ def test_create(taxonomy):
 
 
 def test_table():
-    table = shelver.methods()
+    table = shelver.list_methods()
     text = repr(table)
     assert text.splitlines()[0].split()[:3] == ["method", "family", "kind"]
     assert "hierarchical-gliclass *" in text and "* recommended, settings may change" in text
-    assert len(shelver.methods(available_only=True)) == sum(
+    assert len(shelver.list_methods(available_only=True)) == sum(
         m.status == "available" for m in CATALOGUE
     )
-    assert {m.family for m in shelver.methods(family="llm")} == {"llm"}
+    assert {m.family for m in shelver.list_methods(family="llm")} == {"llm"}
     assert table.to_frame().recommended.sum() == 1
 
 

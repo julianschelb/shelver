@@ -23,10 +23,10 @@ Exports:
 - Methods: ``Classifier``, ``HierarchicalGLiClass``, ``HGLiClassConfig``,
   ``HierarchicalGLiClassEnsemble``, ``ZeroShotGLiClass``, ``EmbeddingSimilarity``,
   ``EmbeddingConfig``, ``FlatBert``, ``ConditionalBert``, ``Hydra``, ``LLMTraversal``,
-  ``LLMRetrievalTraversal``, ``LLMAgent``, ``NameMatch``, ``Annif``, ``Hybrid``, ``Fusion``
-  (with their configs),
+  ``LLMRetrievalTraversal``, ``LLMAgent``, ``NameMatch``, ``Annif``, ``Hybrid``, ``Fusion``,
+  ``HiLL``, ``Radar``, ``UniDEC``, ``MatchXML`` (with their configs),
   ``LabelPrior``, ``LabelPriorConfig``, ``Config``, ``Runtime``, ``load``;
-- Registry: ``methods``, ``get_method``, ``create``, ``MethodInfo``, ``recommended``,
+- Registry: ``list_methods``, ``get_method``, ``create``, ``MethodInfo``, ``recommended``,
   ``RECOMMENDED``;
 - Evaluation: ``evaluate``, ``tune_threshold``, ``compare``, ``Report``, ``Comparison``,
   ``ComparisonTable``;
@@ -47,6 +47,7 @@ from shelver.errors import (
     ConfigError,
     CorpusError,
     EmptyCorpusError,
+    ExternalMethodError,
     LabelError,
     MethodNotAvailableError,
     MissingExtraError,
@@ -80,6 +81,7 @@ from shelver.methods import (
     HGLiClassConfig,
     HierarchicalGLiClass,
     HierarchicalGLiClassEnsemble,
+    HiLL,
     Hybrid,
     HybridConfig,
     Hydra,
@@ -90,15 +92,19 @@ from shelver.methods import (
     LLMConfig,
     LLMRetrievalTraversal,
     LLMTraversal,
+    MatchXML,
     NameMatch,
     NameMatchConfig,
+    Radar,
     RAGConfig,
+    UniDEC,
     ZeroShotGLiClass,
     load,
 )
 from shelver.predictions import Candidate, Prediction, Predictions
 from shelver.recommended import RECOMMENDED, recommended
-from shelver.registry import MethodInfo, create, get_method, methods
+from shelver.registry import MethodInfo, create, get_method
+from shelver.registry import methods as list_methods
 from shelver.taxonomy import ROOT, Node, Taxonomy
 
 logging.getLogger("shelver").addHandler(logging.NullHandler())
@@ -124,11 +130,13 @@ __all__ = [
     "EmbeddingConfig",
     "EmbeddingSimilarity",
     "EmptyCorpusError",
+    "ExternalMethodError",
     "FlatBert",
     "FlatConfig",
     "Fusion",
     "FusionConfig",
     "HGLiClassConfig",
+    "HiLL",
     "HierarchicalGLiClass",
     "HierarchicalGLiClassEnsemble",
     "Hybrid",
@@ -143,6 +151,7 @@ __all__ = [
     "LLMRetrievalTraversal",
     "LLMTraversal",
     "LabelledDocument",
+    "MatchXML",
     "MethodInfo",
     "MethodNotAvailableError",
     "MissingExtraError",
@@ -153,12 +162,14 @@ __all__ = [
     "Prediction",
     "Predictions",
     "RAGConfig",
+    "Radar",
     "Report",
     "Runtime",
     "ShelverError",
     "ShelverWarning",
     "Taxonomy",
     "TaxonomyError",
+    "UniDEC",
     "UnknownNodeError",
     "ZeroShotGLiClass",
     "compare",
@@ -168,7 +179,7 @@ __all__ = [
     "load",
     "load_dataset",
     "load_example",
-    "methods",
+    "list_methods",
     "recommended",
     "tune_threshold",
 ]

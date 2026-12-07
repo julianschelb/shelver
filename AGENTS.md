@@ -40,6 +40,9 @@ do not shorten it. Run the tests after each structural change.
 - `__init__.py` files re-export the public API and list the exported names in the module docstring.
 - Methods live in `src/shelver/methods/<family>/`, one family per folder, each with its own config
   dataclass and an entry in `src/shelver/catalogue.py`.
+- `src/shelver/methods/external/drivers/` is the exception: these scripts run in the environments of
+  MatchXML, UniDEC, HiLL and RADAr (Python 3.8 and later), keep the style of the research drivers,
+  and are excluded from ruff and mypy. Changes to them are marked with a `shelver:` comment.
 
 ## Docstrings
 

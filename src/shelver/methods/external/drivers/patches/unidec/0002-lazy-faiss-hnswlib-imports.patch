@@ -1,0 +1,34 @@
+diff --git a/models/anns.py b/models/anns.py
+index 211f903..e52211a 100644
+--- a/models/anns.py
++++ b/models/anns.py
+@@ -12,12 +12,9 @@ Example:
+     >>> results = index.search(query, k=10)
+ """
+ 
+-import faiss
+ import torch
+ import time
+-import faiss.contrib.torch_utils
+ import torch.nn.functional as F
+-import hnswlib
+ import numpy as np
+ from tqdm import tqdm
+ import math
+@@ -72,6 +69,8 @@ class FaissMIPSIndex:
+         if hasattr(self, 'anns'):
+             del self.anns
+             
++        import faiss  # lazy (benchmark adapter): only needed when an index is built
++        import faiss.contrib.torch_utils  # noqa: F401
+         cfg = faiss.GpuIndexFlatConfig()
+         cfg.useFloat16 = False
+         cfg.device = self.device
+@@ -136,6 +135,7 @@ class HNSW:
+         if hasattr(self, 'anns'):
+             del self.anns
+             
++        import hnswlib  # lazy (benchmark adapter)
+         data = data.cpu().numpy()
+         self.anns = hnswlib.Index(space='ip', dim=data.shape[1])
+         self.anns.init_index(max_elements=data.shape[0], ef_construction=self.efC, M=self.M)

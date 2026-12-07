@@ -49,3 +49,19 @@ shelver evaluate prior/ my-data/test.jsonl --json
 A prediction file needs a threshold: `--threshold`, or development predictions and labels to tune
 one, which is the protocol of the paper. `--train` adds the scores per training-frequency band, and
 `--json` prints the metrics under the keys of the research `metrics.json`.
+
+## `shelver external`
+
+Sets up the environments of the four methods that run out of process: MatchXML, UniDEC, HiLL and
+RADAr (see [Own Environments](methods/external.md)).
+
+```bash
+shelver external setup hill
+shelver external setup matchxml --python-version 3.8
+shelver external register hill --code-dir ~/src/HILL --python ~/envs/hill/bin/python
+shelver external status
+```
+
+`setup` clones the original code at the commit of the paper's runs, applies our patches and installs
+the pinned versions. `register` records an existing checkout and Python. `status` shows which
+environments are ready.

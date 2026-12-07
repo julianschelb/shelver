@@ -9,7 +9,7 @@ Example:
     ```python
     import shelver
 
-    print(shelver.methods())                       # the table, as `shelver methods` prints it
+    print(shelver.list_methods())                       # the table, as `shelver methods` prints it
     Hydra = shelver.get_method("hydra")            # the class
     model = shelver.create("label-prior", taxonomy)
     ```

@@ -57,6 +57,10 @@ class MissingExtraError(ShelverError, ImportError):
     """An optional dependency that is not installed; the message names the extra."""
 
 
+class ExternalMethodError(ShelverError, RuntimeError):
+    """An out-of-process method whose environment is missing or whose driver failed."""
+
+
 class MethodNotAvailableError(ShelverError, LookupError):
     """A method that is unknown, or planned but not part of this version."""
 

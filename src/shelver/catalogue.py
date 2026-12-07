@@ -253,6 +253,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         paper="Ye et al. 2024",
         module="shelver.methods.external",
         aliases=("matchxml_learned",),
+        status="available",
     ),
     MethodInfo(
         name="unidec",
@@ -266,6 +267,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         new_nodes=False,
         paper="Kharbanda et al. 2025",
         module="shelver.methods.external",
+        status="available",
     ),
     MethodInfo(
         name="hill",
@@ -279,6 +281,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         new_nodes=False,
         paper="Zhu et al. 2024",
         module="shelver.methods.external",
+        status="available",
     ),
     MethodInfo(
         name="radar",
@@ -292,5 +295,6 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         new_nodes=False,
         paper="Younes et al. 2024",
         module="shelver.methods.external",
+        status="available",
     ),
 )

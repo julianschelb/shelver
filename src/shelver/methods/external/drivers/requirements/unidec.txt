@@ -1,0 +1,12 @@
+# UniDEC has no requirements file. Versions as in envs/hydra where shared (torch, transformers, numpy, scikit-learn),
+# plus sentence-transformers (the UniDEC encoder is a SentenceTransformer: transformer + mean pooling).
+# Not installed: faiss, hnswlib (exact dense search in torch instead; imports made lazy by patch 0002),
+# xclib (unused imports removed by patch 0003), accelerate, hydra-core, bitsandbytes, peft (only used by the
+# upstream entry point / the LLM variant, which the adapter does not run).
+numpy==2.2.5
+scipy==1.15.3
+scikit_learn==1.6.1
+torch==2.6.0
+transformers==4.51.3
+sentence-transformers==4.1.0
+tqdm==4.67.1

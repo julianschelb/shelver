@@ -585,7 +585,7 @@ Why each method is native or wrapped:
 ### 7.2 Registry
 
 ```python
-shelver.methods()                    # MethodTable: prints as a table, .to_frame()
+shelver.list_methods()                    # MethodTable: prints as a table, .to_frame()
 shelver.get_method("hydra")          # the class; research names work as aliases ("hgli", "cond", ...)
 shelver.create("hydra", taxonomy, epochs=5)
 ```
@@ -612,21 +612,24 @@ docs' "Choosing a method" page and the `shelver methods` table all read it.
 
 ## 8. Out-of-Process Methods
 
-`shelver/methods/external/` holds one class per method and a shared runner:
+`shelver/methods/external/` holds one class per method, a shared base class and the environments:
 
-- **`shelver external setup <method>`** clones the original repository at the commit of `configs/commits.tsv`
-  into the user's cache folder (`~/.cache/shelver/external/<method>/`). It applies our patches, creates a
-  virtual environment with the research pins, and records the repository, the commit and the licence status in
-  a `provenance.json`.
-- **`fit`** writes `taxonomy.tsv`, `train.jsonl` and `dev.jsonl` to a temporary folder. It runs our driver in
-  that environment and reads back the model folder. **`predict`** does the same with the documents and reads
-  `predictions.jsonl.gz`.
+- **`shelver external setup <method>`** clones the original repository at the commit of the paper's runs
+  into `~/.cache/shelver/external/<method>/code` (`SHELVER_EXTERNAL_HOME` moves it). It applies our
+  patches, creates a virtual environment with the Python version and the pins of the paper's runs (with uv
+  when it is installed), and records the repository, the commit and the licence status in
+  `environment.json`. **`shelver external register`** records an existing checkout and Python instead.
+- **The drivers** ship as package data (`methods/external/drivers/`): the research drivers of the paper's
+  runs with a save mode and a CPU fallback, and `shelver_driver.py` with a `train` and a `predict`
+  command. The original code is never shipped.
+- **`fit`** writes `taxonomy.tsv`, `train.jsonl` and `dev.jsonl` to a temporary folder and runs
+  `shelver_driver.py train` in the method's environment. The driver trains, keeps the epoch with the best
+  dev hF1, saves the model and writes the dev scores, on which Shelver tunes the threshold. **`predict`**
+  runs `shelver_driver.py predict` with the documents and reads `predictions.jsonl.gz`.
+- **`save`** copies the model folder into `external/` of the Shelver folder; the output of every driver
+  run goes to `driver.log` there.
 - **Missing environment:** an `ExternalMethodError` names the setup command.
-- **Commits, licences and pins** are listed in the docs' method matrix.
-
-This is the last step of Phase 3. Practitioners rarely need these methods, but they complete the benchmark.
-
----
+- **Commits, licences and Python versions** are listed on the docs page of the four methods.
 
 ## 9. Module Tree
 
@@ -875,14 +878,19 @@ Nothing is committed or pushed until Julian asks. Nothing is published to PyPI u
 
 ### Phase 3
 
-- **Four methods stay planned:** MatchXML, UniDEC, HiLL and RADAr. Their research drivers train and
-  predict in one run and delete their checkpoints, so a Shelver class could not predict new documents
-  after ``fit``. Each driver needs a save and a predict mode, and each environment old CUDA stacks
-  that only a GPU can test. Plan: add both modes to the drivers (our code), ship them with
-  ``shelver external setup <method>``, and test on a free GPU. The method pages and the registry say
-  that they are planned.
+- **The four out-of-process methods followed at the end of Phase 3.** Their research drivers trained and
+  predicted in one run and deleted their checkpoints, so each got a save mode (`--save_model`) and
+  `shelver_driver.py` a predict mode that rebuilds the saved model as the research timing scripts do.
+  They also got a CPU fallback for tests (the research drivers asserted a GPU). The epoch cap and the
+  patience follow the research queue, which set them for these four as for the encoder baselines;
+  MatchXML keeps patience -1. The MatchXML driver reads the dev documents in place of a test set through
+  links in its own temporary folder, and keeps only the vectorizer and the label order of its converted
+  data, so a saved model holds no training text.
+- **The registry function is `shelver.list_methods()`,** not `shelver.methods()`: the function shadowed
+  the subpackage `shelver.methods`, which broke `import shelver.methods.external...` and monkeypatching
+  by module path.
 - **The seed ensemble K2 is a method of its own** (``hierarchical-gliclass-ensemble``), so that it
-  saves and loads like every other method; the catalogue has 19 entries.
+  saves and loads like every other method; the catalogue has 20 entries.
 - **Few-shot methods and combinations use training documents:** ``fit`` holds out a development set
   for them and fits the members of a combination.
 - **``load`` passes the config by keyword,** so that combinations, whose second argument is a member,
@@ -973,8 +981,31 @@ normalisation per document, threshold 0.99), on the first 300 of its 1,000 devel
   difference between bf16 on a GPU and fp32 on a CPU.
 - dev hF1 on these documents: 46.76 (Shelver) vs 46.75 (research).
 
+### Smoke Test of the Four Out-of-Process Methods on the CPU (7 Dec 2026)
+
+HiLL, RADAr, UniDEC and MatchXML (taxonomy tree) each trained for one epoch on the example dataset
+(14 training and 8 development documents, 15 nodes) with `bert-base-uncased`, on the CPU, in the
+environments of the paper's runs and with copies of the patched original code. Each then scored three
+development documents, was saved and loaded, and scored them again.
+
+| Method | Time | Dev hF1 | Saved model | Scores after loading |
+|---|---|---|---|---|
+| HiLL | 12 s | 45.7 hF1 | 474 MB | identical |
+| RADAr | 16 s | 38.6 hF1 | 486 MB | identical |
+| UniDEC | 17 s | 52.9 hF1 | 440 MB | identical |
+| MatchXML | 532 s | 65.3 hF1 | 439 MB | identical |
+
+The run found three faults, all fixed: bf16 autocast was switched on without a GPU (HiLL, RADAr,
+UniDEC), the output folder that the research run scripts created was missing (UniDEC), and the MatchXML
+driver wrote a stand-in test file into the data folder it was given. The dev hF1 of one epoch on 14
+documents says only that the scores are sensible. The parity of these methods with the paper's runs
+needs a GPU and follows with Check 4.
+
 ### Check 4: Training Parity (open)
 
 Training the hierarchical GLiClass (variant A2) and HYDRA on 500 documents of BGC and WOS needs a GPU
 (about 15 minutes for BGC on an A40); both GPUs run the research queues. The check follows when a GPU
-is free; its target is the pilot's ``p_a2`` dev hF1 within about 0.5 points.
+is free; its target is the pilot's ``p_a2`` dev hF1 within about 0.5 points. The same GPU slot trains
+HiLL, RADAr, UniDEC and MatchXML on 500 BGC documents (seed 1) through Shelver; their target is the dev
+hF1 of the paper's runs of the same subset, within about 1 point, since bf16 kernels and data order may
+differ.

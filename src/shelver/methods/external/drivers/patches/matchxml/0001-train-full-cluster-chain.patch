@@ -1,0 +1,17 @@
+diff --git a/train.py b/train.py
+index 0b142a0..d2fff9c 100644
+--- a/train.py
++++ b/train.py
+@@ -540,7 +540,11 @@ def do_train(args):
+ 
+     # load cluster chain or label features
+     cluster_chain, label_feat = None, None
+-    if os.path.exists(args.code_path):
++    if os.path.isdir(args.code_path):
++        # HMC benchmark: a folder holds a complete cluster chain (ClusterChain.save layout), e.g. a given taxonomy
++        cluster_chain = ClusterChain.load(args.code_path)
++        LOGGER.info("Loaded full cluster chain from code-path: {}".format(args.code_path))
++    elif os.path.exists(args.code_path):
+         cluster_chain = ClusterChain.from_partial_chain(
+             smat_util.load_matrix(args.code_path),
+             min_codes=args.min_codes,

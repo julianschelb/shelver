@@ -1,0 +1,14 @@
+diff --git a/models/unidec.py b/models/unidec.py
+--- a/models/unidec.py
++++ b/models/unidec.py
+@@ -248,7 +248,9 @@ class UniDEC(ContrastiveLossMixin, nn.Module):
+                     classification predictions, candidates)
+         """
+         target_cnst = target['target_cnst']
+-        pos_cnst_idx = target_cnst.sum(0).nonzero().squeeze()
++        # benchmark adapter: squeeze(-1) keeps a 1-d index when only one label of the pool is positive (all
++        # documents of a clustered batch with the same single label); squeeze() made it 0-d and the dual loss failed
++        pos_cnst_idx = target_cnst.sum(0).nonzero().squeeze(-1)
+ 
+         target_clf, pos_cand_idx = target_cnst, pos_cnst_idx
+         candidates = target['cnst_labels'].to(self.device)

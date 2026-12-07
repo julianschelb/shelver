@@ -1,0 +1,30 @@
+diff --git a/label2vec.py b/label2vec.py
+index 6e0144a..0b72391 100644
+--- a/label2vec.py
++++ b/label2vec.py
+@@ -1,14 +1,14 @@
+ # source code for MatchXML, 2022
+ 
+ import re  # For preprocessing
+-import pandas as pd  # For data handling
+ from time import time  # To time our operations
+ from collections import defaultdict  # For word frequency
+ from gensim.models.callbacks import CallbackAny2Vec
+ 
++import matplotlib
++matplotlib.use("Agg")
+ import matplotlib.pyplot as plt
+ import copy
+-import spacy
+ import json
+ import numpy as np
+ import multiprocessing
+@@ -207,8 +207,6 @@ def label2vec_train(args):
+     print('Time to train the model: {} mins'.format(round((time() - t) / 60, 2)))
+ 
+     w2v_model.init_sims(replace=True)
+-    test = w2v_model.wv.most_similar(positive=["100"])
+-    print(test)
+ 
+     return w2v_model
+ 

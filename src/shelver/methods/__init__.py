@@ -10,12 +10,14 @@ Exports:
 - ``ZeroShotGLiClass``, ``EmbeddingSimilarity``, ``EmbeddingConfig``: zero-shot methods;
 - ``FlatBert``, ``ConditionalBert``, ``Hydra`` and their configs: the trained baselines;
 - ``LLMTraversal``, ``LLMRetrievalTraversal``, ``LLMAgent`` and their configs: the LLM methods;
-- ``NameMatch``, ``Annif``: lexical methods; ``Hybrid``, ``Fusion``: combinations.
+- ``NameMatch``, ``Annif``: lexical methods; ``Hybrid``, ``Fusion``: combinations;
+- ``HiLL``, ``Radar``, ``UniDEC``, ``MatchXML``: out of process, in environments of their own.
 """
 
 from shelver.methods.base import Classifier, load
 from shelver.methods.baselines import LabelPrior, LabelPriorConfig
 from shelver.methods.combination import Fusion, FusionConfig, Hybrid, HybridConfig
+from shelver.methods.external import HiLL, MatchXML, Radar, UniDEC
 from shelver.methods.flat import ConditionalBert, ConditionalConfig, FlatBert, FlatConfig
 from shelver.methods.hierarchical_gliclass import (
     HGLiClassConfig,
@@ -49,6 +51,7 @@ __all__ = [
     "FusionConfig",
     "HGLiClassConfig",
     "HierarchicalGLiClass",
+    "HiLL",
     "HierarchicalGLiClassEnsemble",
     "Hybrid",
     "HybridConfig",
@@ -60,9 +63,12 @@ __all__ = [
     "LLMTraversal",
     "LabelPrior",
     "LabelPriorConfig",
+    "MatchXML",
     "NameMatch",
     "NameMatchConfig",
     "RAGConfig",
+    "Radar",
+    "UniDEC",
     "ZeroShotGLiClass",
     "load",
 ]

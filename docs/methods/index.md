@@ -20,6 +20,6 @@ model.tune(dev)                            # tune again, for example on new docu
 | Trained baselines | `FlatBert`, `ConditionalBert`, `Hydra`, `LabelPrior` | [Trained baselines](trained.md) |
 | Lexical | `NameMatch`, `Annif` | [Lexical methods](lexical.md) |
 | Combinations | `Hybrid`, `Fusion` | [Combinations](combinations.md) |
-| Out of process | MatchXML, UniDEC, HiLL, RADAr | [Planned methods](external.md) |
+| Out of process | MatchXML, UniDEC, HiLL, RADAr | [Own environments](external.md) |
 
 [Choosing a Method](../choosing-a-method.md) says which method suits which situation.
