@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/julianschelb/shelver/main/docs/assets/logo.png" alt="Shelver: an owl with reading glasses on a bookshelf" width="180">
+</p>
+
 # Shelver
 
 **Shelver** puts documents on the right shelves of a taxonomy. It assigns each document the nodes of a
