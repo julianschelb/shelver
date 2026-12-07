@@ -13,9 +13,9 @@ Population* behind one API. Training, prediction, evaluation, saving and loading
 for every method, so switching methods is a one-word change.
 
 !!! note "Status"
-    Shelver is in development. This version contains the data model, the evaluation of the paper
-    and the label prior baseline. The other methods follow, starting with the recommended
-    hierarchical GLiClass, whose settings may still change.
+    Shelver is in development. Every method of the paper is available except four large research
+    codebases (MatchXML, UniDEC, HiLL and RADAr), which are planned. The settings of the
+    recommended hierarchical GLiClass may still change with the paper's final results.
 
 ## Who It Is For
 
@@ -33,8 +33,8 @@ and keep the classifier working when nodes are added to the taxonomy later.
 ```python
 import shelver
 
-data = shelver.load_example()           # or shelver.load_dataset("my-data/")
-model = shelver.LabelPrior(data.taxonomy).fit(data.train, dev=data.dev)
+data = shelver.load_dataset("my-data/")    # or shelver.load_example()
+model = shelver.recommended(data.taxonomy).fit(data.train, dev=data.dev)
 predictions = model.predict(["Black holes bend the light of the stars behind them."])
 print(shelver.evaluate(model, data.test))
 ```
@@ -45,4 +45,5 @@ print(shelver.evaluate(model, data.test))
 - [Choosing a Method](choosing-a-method.md): which method for which situation.
 - [Data Format](data-format.md): the files Shelver reads and writes.
 - [Evaluation](evaluation.md): the metrics of the paper, explained.
+- [Growing Taxonomies](growing-taxonomies.md): nodes added after training.
 - [API Reference](api/index.md): every public class and function.

@@ -97,9 +97,19 @@ nav:
   - Home: index.md
   - Getting Started: getting-started.md
   - Choosing a Method: choosing-a-method.md
-  - Methods: methods/index.md
+  - Methods:
+    - Overview: methods/index.md
+    - The Hierarchical GLiClass: methods/hierarchical-gliclass.md
+    - Zero-Shot Methods: methods/zero-shot.md
+    - LLM Methods: methods/llm.md
+    - Trained Baselines: methods/trained.md
+    - Lexical Methods: methods/lexical.md
+    - Combinations: methods/combinations.md
+    - Planned Methods: methods/external.md
+  - Growing Taxonomies: growing-taxonomies.md
   - Data Format: data-format.md
   - Evaluation: evaluation.md
+  - Examples: examples.md
   - CLI Reference: cli.md
   - API Reference:
     - Overview: api/index.md

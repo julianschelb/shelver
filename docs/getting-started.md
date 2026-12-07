@@ -11,29 +11,35 @@ Optional extras add the heavier dependencies of some methods:
 
 | Extra | Adds | For |
 |---|---|---|
-| `shelver[llm]` | vLLM | the LLM methods |
+| `shelver[llm]` | vLLM and xgrammar | the LLM methods |
 | `shelver[lexical]` | Annif | the Annif method |
 | `shelver[docs]` | MkDocs | building this documentation |
 | `shelver[dev]` | test and lint tools | development |
 
-## Your Data
-
-Shelver reads a taxonomy and documents. The quickest way is a dataset folder in the
-[research format](data-format.md):
+## In Five Lines
 
 ```python
 import shelver
 
-data = shelver.load_dataset("my-data/")   # taxonomy.tsv, train.jsonl, dev.jsonl, test.jsonl
-data.taxonomy                            # Taxonomy(1,234 nodes, 3 levels: 63 / 520 / 651)
-data.train                               # Corpus(500 labelled documents, ...)
+data = shelver.load_dataset("my-data/")    # taxonomy.tsv, train.jsonl, dev.jsonl, test.jsonl
+model = shelver.recommended(data.taxonomy).fit(data.train, dev=data.dev)
+predictions = model.predict(["A study of the gaps between consecutive primes."])
+print(predictions[0].top(5))               # the five best candidates, with names and paths
+print(shelver.evaluate(model, data.test))  # hP, hR, hF1, macro F1, per level, per band
 ```
 
-Shelver also ships a tiny example dataset, used on this page:
+`shelver.recommended` builds the hierarchical GLiClass with its recommended settings. On a CPU, add
+`model="edge"` for the small model.
+
+## Your Data
+
+The quickest way is a dataset folder in the [research format](data-format.md). Shelver also ships a
+tiny example dataset:
 
 ```python
 data = shelver.load_example()
 data.taxonomy        # Taxonomy(15 nodes, 3 levels: 2 / 5 / 8)
+data.train           # Corpus(14 labelled documents, 2.9 labels per document, 13 of 15 nodes seen)
 ```
 
 Labels are checked when they are read. A label that is not in the taxonomy, or a label without its
@@ -42,23 +48,34 @@ parent, raises an error that names the document and the line, and says what to d
 ## Train, Predict, Evaluate
 
 ```python
-model = shelver.LabelPrior(data.taxonomy).fit(data.train, dev=data.dev)
+from shelver import HierarchicalGLiClass
+
+model = HierarchicalGLiClass(data.taxonomy, model="edge").fit(data.train, dev=data.dev)
 
 predictions = model.predict(["Black holes bend the light of the stars behind them."])
 predictions[0].labels      # the predicted nodes, ancestors included
 predictions[0].top(5)      # the five best candidates, with names and paths
+predictions.to_frame()     # pandas: one row per document and node
 
 report = shelver.evaluate(model, data.test)
-print(report)              # hP, hR, hF1, macro F1, per level, per training-frequency band
+print(report)
 ```
 
-`fit` tunes the decision threshold on the development documents. Without them, it holds out 10% of
-the training documents. The label prior is the baseline every method must beat: it gives every
-document the same scores, the share of training documents of each node.
+`fit` tunes the walk settings and the decision threshold on the development documents. Without
+them, it holds out 10% of the training documents. Without training documents, `fit(dev=dev)` uses
+the model zero-shot.
+
+## Compare with a Baseline
+
+```python
+baseline = shelver.LabelPrior(data.taxonomy).fit(data.train, dev=data.dev)
+print(report.compare(shelver.evaluate(baseline, data.test)))   # paired bootstrap, 95% intervals
+```
 
 ## Save and Load
 
 ```python
 model.save("my-model/")
 model = shelver.load("my-model/")
+model.taxonomy.add_node("SPC", parent="SP", name="Cosmology")   # scored without retraining
 ```

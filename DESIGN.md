@@ -1,8 +1,8 @@
 # Shelver: Design
 
-Status: approved on 7 Dec 2026 with every recommendation of Section 1. Phase 2 (scaffold, data model,
-evaluation, registry) is done; Section 14 lists what changed during it, and Section 15 holds the parity checks.
-Nothing is committed yet.
+Status: approved on 7 Dec 2026 with every recommendation of Section 1. Phases 2, 3 and 5 are done, and
+Phase 4 is done except the training check on a GPU. Section 14 lists what changed during the work, and
+Section 15 holds the parity checks.
 
 Shelver turns the research code of *Multilabel Hierarchical Classification for Taxonomy Population* into a
 library for practitioners. A practitioner has a taxonomy, documents and between zero and tens of thousands of
@@ -827,6 +827,7 @@ The comparison goes into the Phase 4 report.
 ## 13. Phases
 
 1. **Read and design:** this document and the README draft. Approved on 7 Dec 2026.
+   Phases 2, 3 and 5 followed on 7 Dec; Phase 4 waits only for the training check on a GPU.
 2. **Scaffold:**
    - `pyproject.toml`, tooling, the workflows, the docs skeleton, `AGENTS.md`, `CHANGELOG.md`;
    - the data model, the evaluation and the registry, with their tests;
@@ -847,7 +848,9 @@ Nothing is committed or pushed until Julian asks. Nothing is published to PyPI u
 
 ---
 
-## 14. Changes During Phase 2
+## 14. Changes During the Work
+
+### Phase 2
 
 - **The registry is a catalogue, not class decorators.** `shelver/catalogue.py` holds one `MethodInfo`
   per method with the module of its class, and `shelver/registry.py` imports a class only when it is asked
@@ -869,6 +872,33 @@ Nothing is committed or pushed until Julian asks. Nothing is published to PyPI u
   `from shelver.corpus import Corpus` work as before.
 
 ---
+
+### Phase 3
+
+- **Four methods stay planned:** MatchXML, UniDEC, HiLL and RADAr. Their research drivers train and
+  predict in one run and delete their checkpoints, so a Shelver class could not predict new documents
+  after ``fit``. Each driver needs a save and a predict mode, and each environment old CUDA stacks
+  that only a GPU can test. Plan: add both modes to the drivers (our code), ship them with
+  ``shelver external setup <method>``, and test on a free GPU. The method pages and the registry say
+  that they are planned.
+- **The seed ensemble K2 is a method of its own** (``hierarchical-gliclass-ensemble``), so that it
+  saves and loads like every other method; the catalogue has 19 entries.
+- **Few-shot methods and combinations use training documents:** ``fit`` holds out a development set
+  for them and fits the members of a combination.
+- **``load`` passes the config by keyword,** so that combinations, whose second argument is a member,
+  load correctly.
+- **Training items visit gold nodes in id order,** where the research code iterated a set, whose
+  order changes with Python's hash randomisation; a seed now gives the same items in every process.
+- **The torch random state is restored after bge-m3 loads,** so that the training randomness follows
+  the loading of GLiClass, as in the research code.
+- **Relevance similarities use fp16-rounded vectors,** as the research caches did, so that rankings
+  agree.
+- **The prior of the conditional softmax with logit adjustment** is the share of the parent's training
+  documents with the node, with add-one smoothing; the original's prior vector was not ported.
+- **Annif falls back to Omikuji alone** when MLLM cannot train, which happens on small data.
+- **The transformers backend of the LLMs** decodes incrementally, since decoding tokens one by one
+  drops the leading spaces of SentencePiece tokenizers, and trims its cache with negative values, the
+  only ones that ``transformers`` 5 accepts.
 
 ## 15. Parity
 
@@ -903,6 +933,48 @@ Only development files were read.
   nodes, duplicates, scores on the grid, missing documents) with identical results.
 - Not yet compared: the frequency bands against `explore/i31_eval.py`, whose thresholds come from
   cross-fitting over two halves of the development set. The fixture test compares them against `band_prf`
-  of `explore/i30_errors.py` at a fixed threshold. The cross-fitted comparison follows with checks 1 and 3
-  in Phase 3, once the walk exists.
+  of `explore/i30_errors.py` at a fixed threshold. The cross-fitted comparison is still
+  open.
 
+
+
+### Check 1: Replay Parity of the Walk (7 Dec 2026)
+
+On the research server, CPU only. The architecture pilot stores, per run, the decisions of its
+loosest development walk and the tuned setting. Shelver's replay, bottom-up flow, decoders E and G,
+seed ensemble K2 and tuning were run on these decisions, and the tuned dev hF1 and setting were
+compared with the stored ones.
+
+| Taxonomy | Runs | Largest difference |
+|---|---|---|
+| Amazon-531 | 6 | 0.0000 hF1 points |
+| BGC | 10 | 0.0000 hF1 points |
+| GermEval | 6 | 0.0000 hF1 points |
+| HWV | 6 | 0.0000 hF1 points |
+| MultiEURLEX | 10 | 0.0000 hF1 points |
+| PubMed | 10 | 0.0000 hF1 points |
+| WOS | 10 | 0.0000 hF1 points |
+| zbMATH | 12 | 0.0000 hF1 points |
+
+- The 70 runs are ``p_base`` and ``p_a2`` with the variants ``_bu``, ``_E``, ``_G`` and ``_K2``, every
+  seed available. In every run the dev hF1 is identical and the chosen setting is the same.
+- Examples: BGC ``p_a2`` seed 1, dev hF1 74.2440 vs 74.2440; WOS ``p_a2_bu`` seed 1, 81.9265 vs
+  81.9265; zbMATH ``p_a2_bu`` seed 1, 40.3423 vs 40.3423.
+
+### Check 3: Inference Parity of Zero-Shot GLiClass (7 Dec 2026)
+
+On the research server, CPU only (fp32, 8 threads), against the research run of zero-shot GLiClass
+large on BGC (GPU, bf16), with the research setting (expand threshold 0.05, three children,
+normalisation per document, threshold 0.99), on the first 300 of its 1,000 development documents.
+
+- The two runs scored 9,667 (document, node) pairs in common; 8 pairs appear only in one run and 8
+  only in the other, where a decision near the expand threshold opened another branch.
+- The scores differ by 0.0009 on average, 0.018 at the 99th percentile and 0.055 at most: the
+  difference between bf16 on a GPU and fp32 on a CPU.
+- dev hF1 on these documents: 46.76 (Shelver) vs 46.75 (research).
+
+### Check 4: Training Parity (open)
+
+Training the hierarchical GLiClass (variant A2) and HYDRA on 500 documents of BGC and WOS needs a GPU
+(about 15 minutes for BGC on an A40); both GPUs run the research queues. The check follows when a GPU
+is free; its target is the pilot's ``p_a2`` dev hF1 within about 0.5 points.

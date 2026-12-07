@@ -9,8 +9,9 @@ Shelver bundles the methods of the paper *Multilabel Hierarchical Classification
 behind one API. Training, prediction, evaluation, saving and loading work the same way for every method, so
 switching methods is a one-word change.
 
-> **Status:** in development, not yet on PyPI. The recommended method, the hierarchical GLiClass, is marked
-> "recommended, settings may change" until the final results of the paper are in.
+> **Status:** in development, not yet on PyPI. Every method of the paper is available except
+> MatchXML, UniDEC, HiLL and RADAr, which are planned. The recommended method, the hierarchical
+> GLiClass, is marked "recommended, settings may change" until the final results of the paper are in.
 
 ## Who It Is For
 
@@ -30,9 +31,8 @@ when the taxonomy grows.
 pip install shelver
 ```
 
-Optional extras: `shelver[llm]` (vLLM for the LLM methods), `shelver[lexical]` (Annif), `shelver[docs]` and
-`shelver[dev]`. MatchXML, UniDEC, HiLL and RADAr run in their own environments: `shelver external setup <method>`
-prepares one.
+Optional extras: `shelver[llm]` (vLLM and xgrammar for the LLM methods), `shelver[lexical]` (Annif),
+`shelver[docs]` and `shelver[dev]`.
 
 ## Quick Start
 
@@ -91,6 +91,12 @@ model.taxonomy.add_node("11B99", parent="11B", name="Prime gaps, other")   # sco
 `shelver methods` on the command line, or `shelver.methods()` in Python, lists every method with its data needs,
 its GPU needs and the extra it requires. The [documentation](https://julianschelb.github.io/shelver/) explains
 each method and the paper's findings.
+
+## Examples
+
+The `examples/` folder trains our method on 500 documents, tunes zero-shot GLiClass, evaluates
+prediction files with the paper's protocol, and adds a node to a trained model. Each runs on the
+example dataset that ships with Shelver.
 
 ## Command-Line Interface
 

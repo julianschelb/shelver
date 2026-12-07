@@ -5,24 +5,21 @@ Every method in Shelver has the same interface: `fit`, `tune`, `predict`, `predi
 every field is also a keyword of the constructor.
 
 ```python
-from shelver import LabelPrior
+from shelver import Hydra
 
-model = LabelPrior(taxonomy, seed=3)       # a setting as a keyword
+model = Hydra(taxonomy, epochs=5, encoder="bert-base-uncased")   # settings as keywords
 model.fit(train, dev=dev)                  # train, then tune the threshold on dev
 model.tune(dev)                            # tune again, for example on new documents
 ```
 
-## Families
+| Family | Methods | Page |
+|---|---|---|
+| Ours | `HierarchicalGLiClass`, its seed ensemble | [The hierarchical GLiClass](hierarchical-gliclass.md) |
+| Zero-shot | `ZeroShotGLiClass`, `EmbeddingSimilarity` | [Zero-shot methods](zero-shot.md) |
+| LLMs | `LLMTraversal`, `LLMRetrievalTraversal`, `LLMAgent` | [LLM methods](llm.md) |
+| Trained baselines | `FlatBert`, `ConditionalBert`, `Hydra`, `LabelPrior` | [Trained baselines](trained.md) |
+| Lexical | `NameMatch`, `Annif` | [Lexical methods](lexical.md) |
+| Combinations | `Hybrid`, `Fusion` | [Combinations](combinations.md) |
+| Out of process | MatchXML, UniDEC, HiLL, RADAr | [Planned methods](external.md) |
 
-- **Ours:** the hierarchical GLiClass, a decision model fine-tuned on a walk through the taxonomy.
-- **Zero-shot:** GLiClass and an embedding model, which read node names and need no training.
-- **LLMs:** open language models that walk the taxonomy, with or without retrieved examples.
-- **Flat and conditional:** a BERT encoder with one output per node.
-- **Level-wise:** HYDRA, one head per taxonomy level.
-- **Lexical:** the names of the nodes found in the text, and Annif.
-- **Combinations:** a hybrid of a trained and a zero-shot method, and a fusion of several.
-- **Out of process:** MatchXML, UniDEC, HiLL and RADAr run their original code in an environment of
-  their own.
-- **Baseline:** the label prior, the score reached without reading the document.
-
-[Choosing a Method](../choosing-a-method.md) lists them all with their needs.
+[Choosing a Method](../choosing-a-method.md) says which method suits which situation.

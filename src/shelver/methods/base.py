@@ -325,7 +325,8 @@ class Classifier(ABC):
     def load(cls, path: str | Path, *, device: str = "auto", progress: bool = True) -> Self:
         """Load a model saved with ``save``.
 
-        Called on ``Classifier`` itself (or through ``shelver.load``), it loads any method.
+        Called on ``Classifier`` itself (or through ``shelver.load``), it loads any method. Large
+        weights load from the folder on first use, so keep the folder while the model is in use.
 
         Raises:
             CorpusError: If the folder holds no saved model.
