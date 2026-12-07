@@ -1234,7 +1234,7 @@ whether a method can find nodes it was never trained on.</p>
 <p><code>Report.compare</code> runs a paired bootstrap over the documents (1,000 resamples). It gives the
 difference of hF1, of macro F1 and of the F1 of every band, with 95% intervals.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">compare</span><span class="p">(</span><span class="n">other_report</span><span class="p">))</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">shelver</span><span class="o">.</span><span class="n">compare</span><span class="p">([</span><span class="n">model_a</span><span class="p">,</span> <span class="n">model_b</span><span class="p">],</span> <span class="n">train</span><span class="p">,</span> <span class="n">dev</span><span class="p">,</span> <span class="n">test</span><span class="p">))</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">shelver</span><span class="o">.</span><span class="n">compare</span><span class="p">([</span><span class="n">model_a</span><span class="p">,</span> <span class="n">model_b</span><span class="p">],</span> <span class="n">test</span><span class="p">,</span> <span class="n">train</span><span class="o">=</span><span class="n">train</span><span class="p">,</span> <span class="n">dev</span><span class="o">=</span><span class="n">dev</span><span class="p">))</span>
 </code></pre></div>
 
 

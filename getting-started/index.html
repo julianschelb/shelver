@@ -406,6 +406,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#where-a-model-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where a Model Runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#save-and-load" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1209,6 +1220,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#where-a-model-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where a Model Runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#save-and-load" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1316,10 +1338,48 @@ the model zero-shot.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">baseline</span> <span class="o">=</span> <span class="n">shelver</span><span class="o">.</span><span class="n">LabelPrior</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">taxonomy</span><span class="p">)</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">train</span><span class="p">,</span> <span class="n">dev</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">dev</span><span class="p">)</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="o">.</span><span class="n">compare</span><span class="p">(</span><span class="n">shelver</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">baseline</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">test</span><span class="p">)))</span>   <span class="c1"># paired bootstrap, 95% intervals</span>
 </code></pre></div>
+<h2 id="where-a-model-runs">Where a Model Runs<a class="headerlink" href="#where-a-model-runs" title="Permanent link">&para;</a></h2>
+<p>Four keywords of every method choose how a model runs. They do not change what it learns, so they
+are not saved with it, and <code>load</code> takes them again.</p>
+<table>
+<thead>
+<tr>
+<th>Keyword</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>device</code></td>
+<td><code>"auto"</code></td>
+<td><code>"cpu"</code>, <code>"cuda"</code>, <code>"cuda:1"</code> or <code>"mps"</code>; <code>"auto"</code> takes the GPU if there is one.</td>
+</tr>
+<tr>
+<td><code>precision</code></td>
+<td><code>"auto"</code></td>
+<td><code>"bf16"</code>, <code>"fp16"</code> or <code>"fp32"</code>; <code>"auto"</code> keeps each model's precision of the paper's runs on a GPU and fp32 elsewhere.</td>
+</tr>
+<tr>
+<td><code>inference_batch_size</code></td>
+<td><code>"auto"</code></td>
+<td>Documents per batch when scoring.</td>
+</tr>
+<tr>
+<td><code>progress</code></td>
+<td><code>True</code></td>
+<td>Show progress bars.</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">model</span> <span class="o">=</span> <span class="n">HierarchicalGLiClass</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">taxonomy</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"cuda:1"</span><span class="p">,</span> <span class="n">inference_batch_size</span><span class="o">=</span><span class="mi">64</span><span class="p">)</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">model</span> <span class="o">=</span> <span class="n">shelver</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"my-model/"</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span>
+</code></pre></div>
+<p><code>batch_size</code>, where a method has it, is the training batch and part of the settings.</p>
 <h2 id="save-and-load">Save and Load<a class="headerlink" href="#save-and-load" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">model</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"my-model/"</span><span class="p">)</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">model</span> <span class="o">=</span> <span class="n">shelver</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"my-model/"</span><span class="p">)</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">model</span><span class="o">.</span><span class="n">taxonomy</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"SPC"</span><span class="p">,</span> <span class="n">parent</span><span class="o">=</span><span class="s2">"SP"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Cosmology"</span><span class="p">)</span>   <span class="c1"># scored without retraining</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">model</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"my-model/"</span><span class="p">)</span>      <span class="c1"># a new folder, or the folder of a saved model to replace it</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">model</span> <span class="o">=</span> <span class="n">shelver</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"my-model/"</span><span class="p">)</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">model</span><span class="o">.</span><span class="n">taxonomy</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"SPC"</span><span class="p">,</span> <span class="n">parent</span><span class="o">=</span><span class="s2">"SP"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"Cosmology"</span><span class="p">)</span>   <span class="c1"># scored without retraining</span>
 </code></pre></div>
 
 

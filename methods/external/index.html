@@ -1304,13 +1304,10 @@ and the structure encoder. The output of every driver run is appended to <code>d
 <td><code>()</code></td>
 <td>More options of the driver, as <code>"name=value"</code>.</td>
 </tr>
-<tr>
-<td><code>batch_size</code></td>
-<td><code>32</code></td>
-<td>Documents per batch at prediction.</td>
-</tr>
 </tbody>
 </table>
+<p>The batch size of prediction is a runtime choice, as for every method:
+<code>HiLL(taxonomy, inference_batch_size=64)</code>.</p>
 <p><code>MatchXML</code> has one more setting, <code>tree</code>. With <code>"taxonomy"</code>, the default, it trains along the
 taxonomy; with <code>"learned"</code>, along a label tree that it learns by clustering. <code>UniDEC</code> runs without
 in-batch clustering, as in the paper's runs.</p>

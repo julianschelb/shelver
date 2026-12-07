@@ -1073,10 +1073,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#shelver.taxonomy.Taxonomy.levels" class="md-nav__link">
+  <a href="#shelver.taxonomy.Taxonomy.nodes_per_level" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;levels
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;nodes_per_level
       
     </span>
   </a>
@@ -1154,6 +1154,17 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;missing_ancestors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.taxonomy.Taxonomy.most_specific" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;most_specific
       
     </span>
   </a>
@@ -1391,6 +1402,17 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;labels
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.corpus.Corpus.gold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;gold
       
     </span>
   </a>
@@ -1904,10 +1926,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#shelver.taxonomy.Taxonomy.levels" class="md-nav__link">
+  <a href="#shelver.taxonomy.Taxonomy.nodes_per_level" class="md-nav__link">
     <span class="md-ellipsis">
       
-        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;levels
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;nodes_per_level
       
     </span>
   </a>
@@ -1985,6 +2007,17 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;missing_ancestors
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.taxonomy.Taxonomy.most_specific" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;most_specific
       
     </span>
   </a>
@@ -2222,6 +2255,17 @@
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;labels
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.corpus.Corpus.gold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;gold
       
     </span>
   </a>
@@ -2938,7 +2982,7 @@ part, so <code>"Science &gt; Mathematics"</code> becomes the node of that id wit
 
 
 <a href="#shelver.taxonomy.Taxonomy.children" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">children</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">=</span> <span class="n"><span title="shelver.taxonomy.tree.ROOT">ROOT</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">children</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">=</span> <span class="n"><span title="shelver.taxonomy.validation.ROOT">ROOT</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -3071,21 +3115,21 @@ part, so <code>"Science &gt; Mathematics"</code> becomes the node of that id wit
 
 
 
-<h3 id="shelver.taxonomy.Taxonomy.levels" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">levels</span>
+<h3 id="shelver.taxonomy.Taxonomy.nodes_per_level" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">nodes_per_level</span>
 
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-property"><code>property</code></small>
   </span>
 
-<a href="#shelver.taxonomy.Taxonomy.levels" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">levels</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="int">int</span></span><span class="p">,</span> <span class="n"><span title="int">int</span></span><span class="p">]</span>
+<a href="#shelver.taxonomy.Taxonomy.nodes_per_level" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">nodes_per_level</span><span class="p">:</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="int">int</span></span><span class="p">,</span> <span class="n"><span title="int">int</span></span><span class="p">]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
 
-        <p>The number of nodes per level.</p>
+        <p>The number of nodes of every level, from level 1 down.</p>
 
     </div>
 
@@ -3262,6 +3306,30 @@ part, so <code>"Science &gt; Mathematics"</code> becomes the node of that id wit
         <p>Whether every label's parent is also a label (or <code>ROOT</code>).</p>
 
 
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="shelver.errors.UnknownNodeError">UnknownNodeError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If a label is not in the taxonomy.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
     </div>
 
 </div>
@@ -3285,6 +3353,57 @@ part, so <code>"Science &gt; Mathematics"</code> becomes the node of that id wit
     <div class="doc doc-contents ">
 
         <p>The (label, missing parent) pairs that keep a label set from being closed.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="shelver.errors.UnknownNodeError">UnknownNodeError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If a label is not in the taxonomy.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
+    </div>
+
+</div>
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="shelver.taxonomy.Taxonomy.most_specific" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">most_specific</span>
+
+
+<a href="#shelver.taxonomy.Taxonomy.most_specific" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">most_specific</span><span class="p">(</span><span class="n">labels</span><span class="p">:</span> <span class="n"><span title="collections.abc.Iterable">Iterable</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The labels that are not the parent of another label: the deepest node of every path.</p>
+<p>The labels keep their order. For an ancestor-closed set, these nodes and their ancestors
+give the set back.</p>
 
 
     </div>
@@ -3565,7 +3684,7 @@ paper): train on <code>taxonomy.without(hidden)</code>, then test with the full 
 
     <div class="doc doc-contents ">
 
-        <p>All nodes, level by level, in source order within a level.</p>
+        <p>All nodes, in the order of the taxonomy.</p>
 
 
     </div>
@@ -3590,7 +3709,9 @@ paper): train on <code>taxonomy.without(hidden)</code>, then test with the full 
 
     <div class="doc doc-contents ">
 
-        <p>Write the taxonomy in the research TSV format, level by level.</p>
+        <p>Write the taxonomy in the research TSV format, in its own order.</p>
+<p><code>Taxonomy.from_tsv</code> reads the file back into an equal taxonomy. A taxonomy read from a
+research file keeps that file's order, level by level.</p>
 
 
     </div>
@@ -4632,6 +4753,55 @@ unlabelled documents.</p>
           </tr>
       </tbody>
     </table>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="shelver.corpus.Corpus.gold" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">gold</span>
+
+
+<a href="#shelver.corpus.Corpus.gold" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">gold</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="frozenset">frozenset</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">]]</span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The label set of every document, by id, in order: the gold standard of an evaluation.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="shelver.errors.LabelError">LabelError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>If a document has no labels.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
 
     </div>
 

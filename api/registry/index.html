@@ -1052,7 +1052,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#shelver.registry.MethodInfo" class="md-nav__link">
+  <a href="#shelver.catalogue.MethodInfo" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;MethodInfo
@@ -1064,7 +1064,29 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#shelver.registry.MethodInfo.load" class="md-nav__link">
+  <a href="#shelver.catalogue.MethodInfo.trains" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;trains
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.catalogue.MethodInfo.requires_training" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;requires_training
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.catalogue.MethodInfo.load" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;load
@@ -1080,7 +1102,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#shelver.recommended.recommended" class="md-nav__link">
+  <a href="#shelver.registry.recommended" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;recommended
@@ -1204,7 +1226,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#shelver.registry.MethodInfo" class="md-nav__link">
+  <a href="#shelver.catalogue.MethodInfo" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-class"></code>&nbsp;MethodInfo
@@ -1216,7 +1238,29 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#shelver.registry.MethodInfo.load" class="md-nav__link">
+  <a href="#shelver.catalogue.MethodInfo.trains" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;trains
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.catalogue.MethodInfo.requires_training" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        <code class="doc-symbol doc-symbol-toc doc-symbol-attribute"></code>&nbsp;requires_training
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#shelver.catalogue.MethodInfo.load" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-method"></code>&nbsp;load
@@ -1232,7 +1276,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#shelver.recommended.recommended" class="md-nav__link">
+  <a href="#shelver.registry.recommended" class="md-nav__link">
     <span class="md-ellipsis">
       
         <code class="doc-symbol doc-symbol-toc doc-symbol-function"></code>&nbsp;recommended
@@ -1416,16 +1460,16 @@
 
 
 
-<h2 id="shelver.registry.MethodInfo" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">shelver.registry.MethodInfo</span>
+<h2 id="shelver.catalogue.MethodInfo" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-class"></code>            <span class="doc doc-object-name doc-class-name">shelver.catalogue.MethodInfo</span>
 
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-dataclass"><code>dataclass</code></small>
   </span>
 
-<a href="#shelver.registry.MethodInfo" class="headerlink" title="Permanent link">&para;</a></h2>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">MethodInfo</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="bp">cls</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">family</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="n"><span title="shelver.registry.Kind">Kind</span></span><span class="p">,</span> <span class="n">summary</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">training_data</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">gpu</span><span class="p">:</span> <span class="n"><span title="shelver.registry.Gpu">Gpu</span></span><span class="p">,</span> <span class="n">implementation</span><span class="p">:</span> <span class="n"><span title="shelver.registry.Implementation">Implementation</span></span><span class="p">,</span> <span class="n">new_nodes</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span><span class="p">,</span> <span class="n">paper</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">module</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">extras</span><span class="p">:</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">aliases</span><span class="p">:</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">status</span><span class="p">:</span> <span class="n"><span title="shelver.registry.Status">Status</span></span> <span class="o">=</span> <span class="s1">'planned'</span><span class="p">)</span>
+<a href="#shelver.catalogue.MethodInfo" class="headerlink" title="Permanent link">&para;</a></h2>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">MethodInfo</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="bp">cls</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">family</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="n"><span title="shelver.catalogue.Kind">Kind</span></span><span class="p">,</span> <span class="n">summary</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">training_data</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">gpu</span><span class="p">:</span> <span class="n"><span title="shelver.catalogue.Gpu">Gpu</span></span><span class="p">,</span> <span class="n">implementation</span><span class="p">:</span> <span class="n"><span title="shelver.catalogue.Implementation">Implementation</span></span><span class="p">,</span> <span class="n">new_nodes</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span><span class="p">,</span> <span class="n">paper</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">module</span><span class="p">:</span> <span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n">extras</span><span class="p">:</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">aliases</span><span class="p">:</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">status</span><span class="p">:</span> <span class="n"><span title="shelver.catalogue.Status">Status</span></span> <span class="o">=</span> <span class="s1">'planned'</span><span class="p">)</span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
@@ -1444,7 +1488,7 @@
       </thead>
       <tbody>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.name">name</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.name">name</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>The registry name, such as <code>"hierarchical-gliclass"</code>.</p>
@@ -1458,7 +1502,7 @@
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.cls">cls</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.cls">cls</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>The class name, such as <code>"HierarchicalGLiClass"</code>.</p>
@@ -1472,7 +1516,7 @@
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.family">family</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.family">family</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>The family of the method, such as <code>"zero-shot"</code> or <code>"level-wise"</code>.</p>
@@ -1486,7 +1530,7 @@
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.kind">kind</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.kind">kind</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>Whether it trains, works zero-shot, uses examples without training (few-shot) or
@@ -1495,13 +1539,13 @@ combines other methods.</p>
               <p>
                   <span class="doc-attribute-annotation">
                     <b>TYPE:</b>
-                      <code><span title="shelver.registry.Kind">Kind</span></code>
+                      <code><span title="shelver.catalogue.Kind">Kind</span></code>
                   </span>
               </p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.summary">summary</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.summary">summary</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>One sentence on what it does.</p>
@@ -1515,7 +1559,7 @@ combines other methods.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.training_data">training_data</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.training_data">training_data</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>What it needs to work well.</p>
@@ -1529,7 +1573,7 @@ combines other methods.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.gpu">gpu</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.gpu">gpu</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>Whether it needs a GPU.</p>
@@ -1537,13 +1581,13 @@ combines other methods.</p>
               <p>
                   <span class="doc-attribute-annotation">
                     <b>TYPE:</b>
-                      <code><span title="shelver.registry.Gpu">Gpu</span></code>
+                      <code><span title="shelver.catalogue.Gpu">Gpu</span></code>
                   </span>
               </p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.implementation">implementation</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.implementation">implementation</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p><code>native</code> (in Shelver), <code>wrapped</code> (a package, through an extra) or
@@ -1552,13 +1596,13 @@ combines other methods.</p>
               <p>
                   <span class="doc-attribute-annotation">
                     <b>TYPE:</b>
-                      <code><span title="shelver.registry.Implementation">Implementation</span></code>
+                      <code><span title="shelver.catalogue.Implementation">Implementation</span></code>
                   </span>
               </p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.new_nodes">new_nodes</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.new_nodes">new_nodes</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>Whether it scores nodes added to the taxonomy after training.</p>
@@ -1572,7 +1616,7 @@ combines other methods.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.paper">paper</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.paper">paper</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>The reference.</p>
@@ -1586,7 +1630,7 @@ combines other methods.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.module">module</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.module">module</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>The module of the class.</p>
@@ -1600,7 +1644,7 @@ combines other methods.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.extras">extras</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.extras">extras</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>The extras it needs.</p>
@@ -1614,7 +1658,7 @@ combines other methods.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.aliases">aliases</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.aliases">aliases</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p>Other names, such as the research names.</p>
@@ -1628,7 +1672,7 @@ combines other methods.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><span title="shelver.registry.MethodInfo.status">status</span></code></td>
+            <td><code><span title="shelver.catalogue.MethodInfo.status">status</span></code></td>
             <td class="doc-attribute-details">
               <div class="doc-md-description">
                 <p><code>available</code>, or <code>planned</code> for a later version.</p>
@@ -1636,7 +1680,7 @@ combines other methods.</p>
               <p>
                   <span class="doc-attribute-annotation">
                     <b>TYPE:</b>
-                      <code><span title="shelver.registry.Status">Status</span></code>
+                      <code><span title="shelver.catalogue.Status">Status</span></code>
                   </span>
               </p>
             </td>
@@ -1662,14 +1706,73 @@ combines other methods.</p>
 
 
 
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="shelver.catalogue.MethodInfo.trains" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">trains</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#shelver.catalogue.MethodInfo.trains" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">trains</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether <code>fit</code> passes training documents to the method: trained and few-shot methods
+learn from them, and combinations pass them to their members.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
+<div class="doc doc-object doc-attribute">
+
+
+
+<h3 id="shelver.catalogue.MethodInfo.requires_training" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-attribute"></code>            <span class="doc doc-object-name doc-attribute-name">requires_training</span>
+
+
+  <span class="doc doc-labels">
+      <small class="doc doc-label doc-label-property"><code>property</code></small>
+  </span>
+
+<a href="#shelver.catalogue.MethodInfo.requires_training" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">requires_training</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span>
+</code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Whether the method cannot predict before it is trained.</p>
+
+    </div>
+
+</div>
+
+
+
+
+
+
 <div class="doc doc-object doc-function">
 
 
-<h3 id="shelver.registry.MethodInfo.load" class="doc doc-heading">
+<h3 id="shelver.catalogue.MethodInfo.load" class="doc doc-heading">
 <code class="doc-symbol doc-symbol-heading doc-symbol-method"></code>            <span class="doc doc-object-name doc-function-name">load</span>
 
 
-<a href="#shelver.registry.MethodInfo.load" class="headerlink" title="Permanent link">&para;</a></h3>
+<a href="#shelver.catalogue.MethodInfo.load" class="headerlink" title="Permanent link">&para;</a></h3>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">load</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n"><span title="type">type</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="            shelver.methods.base.Classifier" href="../methods/#shelver.methods.base.Classifier">Classifier</a></span><span class="p">]</span>
 </code></pre></div>
 
@@ -1718,17 +1821,17 @@ combines other methods.</p>
 <div class="doc doc-object doc-function">
 
 
-<h2 id="shelver.recommended.recommended" class="doc doc-heading">
-<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">shelver.recommended.recommended</span>
+<h2 id="shelver.registry.recommended" class="doc doc-heading">
+<code class="doc-symbol doc-symbol-heading doc-symbol-function"></code>            <span class="doc doc-object-name doc-function-name">shelver.registry.recommended</span>
 
 
-<a href="#shelver.recommended.recommended" class="headerlink" title="Permanent link">&para;</a></h2>
+<a href="#shelver.registry.recommended" class="headerlink" title="Permanent link">&para;</a></h2>
 <div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">recommended</span><span class="p">(</span><span class="n">taxonomy</span><span class="p">:</span> <span class="n"><a class="autorefs autorefs-internal" title="            shelver.taxonomy.Taxonomy" href="../data/#shelver.taxonomy.Taxonomy">Taxonomy</a></span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="            shelver.methods.base.Classifier" href="../methods/#shelver.methods.base.Classifier">Classifier</a></span>
 </code></pre></div>
 
     <div class="doc doc-contents first">
 
-        <p>A new model of the recommended method with the recommended preset.</p>
+        <p>A new model of the recommended method (<code>RECOMMENDED</code>) with its recommended preset.</p>
 
 
 <table>

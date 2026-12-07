@@ -1780,10 +1780,11 @@
 
     <div class="doc doc-contents ">
 
-        <p>A pandas DataFrame with one row per document and scored node.</p>
+        <p>A pandas DataFrame with one row per document and node.</p>
 <p>The columns are <code>id, node, name, level, path, score</code> and, with a threshold, <code>predicted</code>
-(in the ancestor-closed labels). Nodes added only by closure appear with their score,
-which may be 0.</p>
+(in the ancestor-closed labels). The rows of a document are its <code>top</code> best nodes (all
+for <code>None</code>), then its predicted nodes outside them, such as ancestors added by closure,
+which may score 0.</p>
 
 
 <table>
@@ -1800,7 +1801,7 @@ which may be 0.</p>
             </td>
             <td class="doc-param-details">
               <div class="doc-md-description">
-                <p>Keep the best <code>top</code> nodes per document.</p>
+                <p>Keep the best <code>top</code> nodes per document, besides the predicted ones.</p>
               </div>
               <p>
                   <span class="doc-param-annotation">
@@ -1838,6 +1839,30 @@ which may be 0.</p>
     </table>
 
 
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="shelver.errors.NotFittedError">NotFittedError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>For <code>predicted_only</code> without a threshold.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
     </div>
 
 </div>
@@ -1855,7 +1880,7 @@ which may be 0.</p>
 
 
 <a href="#shelver.predictions.Predictions.to_records" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">to_records</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">top</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">200</span><span class="p">,</span> <span class="n">labels</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]]</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">to_records</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">top</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n"><span title="shelver.predictions.TOP_NODES">TOP_NODES</span></span><span class="p">,</span> <span class="n">labels</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="list">list</span></span><span class="p">[</span><span class="n"><span title="dict">dict</span></span><span class="p">[</span><span class="n"><span title="str">str</span></span><span class="p">,</span> <span class="n"><span title="typing.Any">Any</span></span><span class="p">]]</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -1888,7 +1913,7 @@ which may be 0.</p>
                   </span>
                   <span class="doc-param-default">
                     <b>DEFAULT:</b>
-                      <code>200</code>
+                      <code><span title="shelver.predictions.TOP_NODES">TOP_NODES</span></code>
                   </span>
               </p>
             </td>
@@ -1935,7 +1960,7 @@ format ignore the extra key.</p>
 
 
 <a href="#shelver.predictions.Predictions.to_jsonl" class="headerlink" title="Permanent link">&para;</a></h3>
-<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">to_jsonl</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="pathlib.Path">Path</span></span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">top</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">200</span><span class="p">,</span> <span class="n">labels</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+<div class="doc-signature highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">to_jsonl</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="n"><span title="pathlib.Path">Path</span></span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">top</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n"><span title="shelver.predictions.TOP_NODES">TOP_NODES</span></span><span class="p">,</span> <span class="n">labels</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
 </code></pre></div>
 
     <div class="doc doc-contents ">
@@ -1972,6 +1997,30 @@ format ignore the extra key.</p>
         <p>Read a prediction file of the research format.</p>
 <p>A node listed twice for a document keeps its largest score, which gives the same
 thresholded sets as <code>hmc/evaluate.py</code>.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="shelver.errors.CorpusError">CorpusError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>For a record without <code>id</code> or <code>scores</code>; the message names the line.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
     </div>
