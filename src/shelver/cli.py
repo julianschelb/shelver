@@ -151,7 +151,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--train", help="training documents (JSONL)")
     p.add_argument("--dev", help="development documents (JSONL)")
     p.add_argument("--out", required=True, help="the folder to save the model to")
-    p.add_argument("--preset", default="default", help="a preset of the method")
+    p.add_argument("--preset", help="a preset of the method (default: its default preset)")
     p.add_argument(
         "--set", action="append", default=[], metavar="NAME=VALUE", help="a setting; repeatable"
     )

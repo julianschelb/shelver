@@ -30,6 +30,21 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         paper="Section 4.3 of the paper",
         module="shelver.methods.hierarchical_gliclass",
         aliases=("hgli", "hgli_bu", "hgli_new", "hgli_base", "hgli_edge"),
+        status="available",
+    ),
+    MethodInfo(
+        name="hierarchical-gliclass-ensemble",
+        cls="HierarchicalGLiClassEnsemble",
+        family="ours",
+        kind="combination",
+        summary="Several hierarchical GLiClass models whose path scores are averaged.",
+        training_data="as its members",
+        gpu="recommended",
+        implementation="native",
+        new_nodes=True,
+        paper="Appendix F of the paper (pilot variant K2)",
+        module="shelver.methods.hierarchical_gliclass",
+        status="available",
     ),
     MethodInfo(
         name="zero-shot-gliclass",
@@ -44,6 +59,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         paper="Stepanov et al. 2025",
         module="shelver.methods.zeroshot",
         aliases=("gliclass", "gliclass_base", "gliclass_edge"),
+        status="available",
     ),
     MethodInfo(
         name="embedding-similarity",
@@ -58,6 +74,7 @@ CATALOGUE: tuple[MethodInfo, ...] = (
         paper="Chen et al. 2024",
         module="shelver.methods.zeroshot",
         aliases=("emb",),
+        status="available",
     ),
     MethodInfo(
         name="llm-traversal",

@@ -4,13 +4,30 @@
 Exports:
 
 - ``Classifier``: the shared interface;
-- ``LabelPrior``, ``LabelPriorConfig``: the label prior baseline.
-
-The other families follow in later versions: ``hierarchical_gliclass``, ``zeroshot``, ``llm``,
-``flat``, ``levelwise``, ``lexical``, ``combination`` and ``external``.
+- ``LabelPrior``, ``LabelPriorConfig``: the label prior baseline;
+- ``HierarchicalGLiClass``, ``HGLiClassConfig``, ``HierarchicalGLiClassEnsemble``: the method of
+  the paper;
+- ``ZeroShotGLiClass``, ``EmbeddingSimilarity``, ``EmbeddingConfig``: zero-shot methods.
 """
 
 from shelver.methods.base import Classifier, load
 from shelver.methods.baselines import LabelPrior, LabelPriorConfig
+from shelver.methods.hierarchical_gliclass import (
+    HGLiClassConfig,
+    HierarchicalGLiClass,
+    HierarchicalGLiClassEnsemble,
+)
+from shelver.methods.zeroshot import EmbeddingConfig, EmbeddingSimilarity, ZeroShotGLiClass
 
-__all__ = ["Classifier", "LabelPrior", "LabelPriorConfig", "load"]
+__all__ = [
+    "Classifier",
+    "EmbeddingConfig",
+    "EmbeddingSimilarity",
+    "HGLiClassConfig",
+    "HierarchicalGLiClass",
+    "HierarchicalGLiClassEnsemble",
+    "LabelPrior",
+    "LabelPriorConfig",
+    "ZeroShotGLiClass",
+    "load",
+]

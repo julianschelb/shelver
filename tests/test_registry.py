@@ -22,7 +22,7 @@ def test_catalogue_entries_are_complete():
         for a in m.aliases:
             assert a not in aliases
             aliases.add(a)
-    assert len(CATALOGUE) == 18
+    assert len(CATALOGUE) == 19
 
 
 def test_available_methods_load_and_match_their_entry():
@@ -33,8 +33,11 @@ def test_available_methods_load_and_match_their_entry():
 
 
 def test_planned_methods_say_so():
+    from shelver.registry import MethodInfo
+
+    planned = MethodInfo(**{**method_info("hydra").__dict__, "status": "planned"})
     with pytest.raises(MethodNotAvailableError, match="planned"):
-        shelver.get_method("hydra")
+        planned.load()
 
 
 def test_lookup_by_alias_and_class_name():
@@ -57,7 +60,9 @@ def test_table():
     text = repr(table)
     assert text.splitlines()[0].split()[:3] == ["method", "family", "kind"]
     assert "hierarchical-gliclass *" in text and "* recommended, settings may change" in text
-    assert len(shelver.methods(available_only=True)) == 1
+    assert len(shelver.methods(available_only=True)) == sum(
+        m.status == "available" for m in CATALOGUE
+    )
     assert {m.family for m in shelver.methods(family="llm")} == {"llm"}
     assert table.to_frame().recommended.sum() == 1
 
@@ -67,9 +72,9 @@ def test_recommended_points_to_the_catalogue():
     assert RECOMMENDED.note == "recommended, settings may change"
 
 
-def test_recommended_is_planned_in_this_version(taxonomy):
-    with pytest.raises(MethodNotAvailableError):
-        shelver.recommended(taxonomy)
+def test_recommended_builds_the_recommended_preset(taxonomy):
+    model = shelver.recommended(taxonomy)
+    assert type(model).__name__ == "HierarchicalGLiClass" and model.preset == RECOMMENDED.preset
 
 
 def test_import_stays_light():

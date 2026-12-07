@@ -20,7 +20,9 @@ Exports:
 - Data: ``Taxonomy``, ``Node``, ``ROOT``, ``Document``, ``LabelledDocument``, ``Corpus``,
   ``Dataset``, ``load_dataset``, ``load_example``;
 - Predictions: ``Prediction``, ``Predictions``, ``Candidate``;
-- Methods: ``Classifier``, ``LabelPrior``, ``LabelPriorConfig``, ``Config``, ``Runtime``, ``load``;
+- Methods: ``Classifier``, ``HierarchicalGLiClass``, ``HGLiClassConfig``,
+  ``HierarchicalGLiClassEnsemble``, ``ZeroShotGLiClass``, ``EmbeddingSimilarity``,
+  ``EmbeddingConfig``, ``LabelPrior``, ``LabelPriorConfig``, ``Config``, ``Runtime``, ``load``;
 - Registry: ``methods``, ``get_method``, ``create``, ``MethodInfo``, ``recommended``,
   ``RECOMMENDED``;
 - Evaluation: ``evaluate``, ``tune_threshold``, ``compare``, ``Report``, ``Comparison``,
@@ -59,7 +61,18 @@ from shelver.evaluation import (
     evaluate,
     tune_threshold,
 )
-from shelver.methods import Classifier, LabelPrior, LabelPriorConfig, load
+from shelver.methods import (
+    Classifier,
+    EmbeddingConfig,
+    EmbeddingSimilarity,
+    HGLiClassConfig,
+    HierarchicalGLiClass,
+    HierarchicalGLiClassEnsemble,
+    LabelPrior,
+    LabelPriorConfig,
+    ZeroShotGLiClass,
+    load,
+)
 from shelver.predictions import Candidate, Prediction, Predictions
 from shelver.recommended import RECOMMENDED, recommended
 from shelver.registry import MethodInfo, create, get_method, methods
@@ -80,7 +93,12 @@ __all__ = [
     "CorpusError",
     "Dataset",
     "Document",
+    "EmbeddingConfig",
+    "EmbeddingSimilarity",
     "EmptyCorpusError",
+    "HGLiClassConfig",
+    "HierarchicalGLiClass",
+    "HierarchicalGLiClassEnsemble",
     "LabelError",
     "LabelPrior",
     "LabelPriorConfig",
@@ -99,6 +117,7 @@ __all__ = [
     "Taxonomy",
     "TaxonomyError",
     "UnknownNodeError",
+    "ZeroShotGLiClass",
     "compare",
     "create",
     "evaluate",

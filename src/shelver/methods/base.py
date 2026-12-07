@@ -58,7 +58,7 @@ class Classifier(ABC):
     Args:
         taxonomy: The taxonomy whose nodes the method assigns.
         config: A complete config of the method's config class.
-        preset: A named preset of the method; ``"default"`` uses the config's defaults.
+        preset: A named preset of the method; ``None`` uses the method's default preset.
         device: ``"auto"``, ``"cpu"``, ``"cuda"``, ``"cuda:1"`` or ``"mps"``.
         precision: ``"auto"``, ``"bf16"``, ``"fp16"`` or ``"fp32"``.
         batch_size: The inference batch size, or ``"auto"``.
@@ -81,6 +81,7 @@ class Classifier(ABC):
     info: ClassVar[MethodInfo]
     config_class: ClassVar[type[Config]] = Config
     presets: ClassVar[Mapping[str, Mapping[str, Any]]] = {"default": {}}
+    default_preset: ClassVar[str] = "default"
     tunable: ClassVar[frozenset[str]] = frozenset()
     default_threshold: ClassVar[float] = 0.5
     summary_fields: ClassVar[tuple[str, ...]] = ()
@@ -90,7 +91,7 @@ class Classifier(ABC):
         taxonomy: Taxonomy,
         config: Config | None = None,
         *,
-        preset: str = "default",
+        preset: str | None = None,
         device: str = "auto",
         precision: Any = "auto",
         batch_size: Any = "auto",
@@ -103,8 +104,17 @@ class Classifier(ABC):
                 f"{type(taxonomy).__name__}. Read one with Taxonomy.from_tsv('taxonomy.tsv')."
             )
         self.taxonomy = taxonomy
-        self.config = resolve_config(self.config_class, config, self.presets, preset, overrides)
-        self.preset = preset if config is None else None
+        if config is not None and preset is not None:
+            raise ConfigError("pass either config= or preset=, not both.")
+        name = self.default_preset if preset is None else preset
+        self.config = resolve_config(
+            self.config_class,
+            config,
+            self.presets,
+            "default" if config is not None else name,
+            overrides,
+        )
+        self.preset = None if config is not None else name
         self.runtime = Runtime(device, precision, batch_size, progress)
         self.threshold: float = self.default_threshold
         self.threshold_tuned = False
