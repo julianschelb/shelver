@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/julianschelb/shelver/main/docs/assets/logo.png" alt="Shelver: an owl with reading glasses on a bookshelf" width="180">
+  <img src="https://raw.githubusercontent.com/julianschelb/shelver/main/docs/assets/logo.png" alt="Shelver: a taxonomy tree from a root node to its leaves" width="180">
 </p>
 
 # Shelver
